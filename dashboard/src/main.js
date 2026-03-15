@@ -11,6 +11,10 @@ let trendChartInstance = null;
 let distChartInstance = null;
 let mapInstance = null;
 let detailMapInstance = null;
+let activePropertyPin = null;
+let activePropertyAddress = '';
+let neighborhoodCandidates = [];
+const BUILD_REVISION = __BUILD_REVISION__;
 
 // ---- Utilities ----
 
@@ -30,6 +34,17 @@ function obfuscateName(name) {
     if (word.length <= 1 || word === '&') return word;
     return word[0] + '*'.repeat(word.length - 1);
   }).join(' ');
+}
+
+function shouldShowFullOwnerName() {
+  return window.location.pathname.includes('/admin/properties');
+}
+
+function displayOwnerName(name) {
+  if (shouldShowFullOwnerName()) {
+    return name;
+  }
+  return obfuscateName(name);
 }
 
 function formatCurrency(val) {
@@ -60,6 +75,280 @@ function median(arr) {
 
 function cleanAddress(addr) {
   return addr.replace(/\s+/g, ' ').trim();
+}
+
+function normalizeAddressForMatch(addr) {
+  if (!addr) return '';
+  const tokenMap = {
+    MT: 'MOUNT',
+    ST: 'STREET',
+    RD: 'ROAD',
+    AVE: 'AVENUE',
+    AV: 'AVENUE',
+    BLVD: 'BOULEVARD',
+    DR: 'DRIVE',
+    LN: 'LANE',
+    CT: 'COURT',
+    PL: 'PLACE',
+    PKWY: 'PARKWAY',
+  };
+
+  const cleaned = cleanAddress(addr)
+    .replace(/[.,]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return cleaned
+    .split(' ')
+    .map((token) => tokenMap[token.toUpperCase()] || token.toUpperCase())
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function scoreCompSearchMatch(targetAddress, candidateAddress) {
+  const target = normalizeAddressForMatch(targetAddress);
+  const candidate = normalizeAddressForMatch(candidateAddress);
+  if (!target || !candidate) return 0;
+
+  let score = 0;
+  if (target === candidate) score += 60;
+  else if (candidate.includes(target) || target.includes(candidate)) score += 35;
+
+  const targetHouse = (target.match(/^(\d+)/) || [])[1] || '';
+  const candidateHouse = (candidate.match(/^(\d+)/) || [])[1] || '';
+  if (targetHouse && candidateHouse) {
+    if (targetHouse === candidateHouse) score += 25;
+    else if (Math.abs(Number(targetHouse) - Number(candidateHouse)) <= 2) score += 8;
+  }
+
+  const targetStreet = target.replace(/^\d+\s+/, '');
+  const candidateStreet = candidate.replace(/^\d+\s+/, '');
+  if (targetStreet && candidateStreet) {
+    if (targetStreet === candidateStreet) score += 15;
+    else if (candidateStreet.includes(targetStreet) || targetStreet.includes(candidateStreet)) score += 8;
+  }
+
+  return Math.max(0, Math.min(100, score));
+}
+
+function buildCompSearchQueries(address) {
+  const base = cleanAddress(address || '');
+  if (!base) return [];
+
+  const set = new Set([base]);
+  let parts = base.split(' ').filter(Boolean);
+
+  if (parts.length > 2) {
+    set.add(parts.slice(0, -1).join(' '));
+  }
+
+  if (parts.length > 3) {
+    set.add(parts.slice(0, -2).join(' '));
+  }
+
+  return Array.from(set);
+}
+
+function isPropertyFullyLoaded(property) {
+  return Boolean(
+    property &&
+    Array.isArray(property.appraisals) && property.appraisals.length > 0 &&
+    property.taxBill && typeof property.taxBill.amount === 'number' &&
+    property.comparableSales && Array.isArray(property.comparableSales.comps) && property.comparableSales.comps.length > 0
+  );
+}
+
+function upsertPropertyRecord(property) {
+  if (!property?.pin) return;
+
+  const existingIndex = data.properties.findIndex((candidate) => candidate.pin === property.pin);
+  if (existingIndex !== -1) {
+    data.properties[existingIndex] = property;
+  } else {
+    data.properties.push(property);
+    data.totalProperties = data.properties.length;
+  }
+
+  const trendPropCount = document.getElementById('trendPropertyCount');
+  if (trendPropCount) trendPropCount.textContent = data.totalProperties;
+}
+
+async function resolvePropertyMatchByAddress(address) {
+  const localCandidates = (data?.properties || []).filter((candidate) => candidate?.pin && candidate?.address);
+  const dedupByPin = new Map();
+
+  localCandidates.forEach((candidate) => {
+    if (!dedupByPin.has(candidate.pin)) {
+      dedupByPin.set(candidate.pin, candidate);
+    }
+  });
+
+  const searchQueries = buildCompSearchQueries(address);
+  for (const query of searchQueries) {
+    const searchRes = await fetch(`/api/scrape/search?address=${encodeURIComponent(query)}&mode=exact`);
+    const searchData = await searchRes.json();
+    if (searchData.error || !searchData.properties || searchData.properties.length === 0) {
+      continue;
+    }
+
+    searchData.properties.forEach((candidate) => {
+      if (!candidate?.pin || dedupByPin.has(candidate.pin)) return;
+      dedupByPin.set(candidate.pin, candidate);
+    });
+  }
+
+  const ranked = Array.from(dedupByPin.values())
+    .map((candidate) => ({
+      candidate,
+      score: scoreCompSearchMatch(address, candidate.address)
+    }))
+    .sort((a, b) => b.score - a.score);
+
+  const match = ranked[0]?.candidate;
+  if (!match || (ranked[0]?.score || 0) < 55) {
+    throw new Error(`No confident match found for comp address: ${address}`);
+  }
+
+  return match;
+}
+
+async function fetchFullPropertyRecord(match) {
+  const streamUrl = `/api/scrape/stream?pin=${match.pin}&address=${encodeURIComponent(match.address)}&owner=${encodeURIComponent(match.owner || '')}&t=${Date.now()}`;
+  const scrapeRes = await fetch(streamUrl);
+  const text = await scrapeRes.text();
+
+  let completedProperty = null;
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('data: ')) continue;
+
+    const payload = JSON.parse(line.substring(6));
+    if (payload.error) {
+      throw new Error(payload.error);
+    }
+    if (payload.complete && payload.property) {
+      completedProperty = payload.property;
+    }
+  }
+
+  if (!completedProperty) {
+    throw new Error(`Property fetch did not complete for ${match.address}`);
+  }
+
+  upsertPropertyRecord(completedProperty);
+  populateSummaryCards();
+  renderTrendChart();
+  renderDistributionChart();
+  renderMap();
+  renderPropertyTable(document.getElementById('searchInput')?.value || '');
+  return completedProperty;
+}
+
+async function openComparableSalesReport(comp) {
+  const reportWindow = window.open('about:blank', '_blank');
+  const useCurrentTab = !reportWindow;
+
+  const compScrapeProgress = document.getElementById('compScrapeProgress');
+  try {
+    if (compScrapeProgress) {
+      compScrapeProgress.style.display = 'block';
+      compScrapeProgress.textContent = `Resolving comparable report for ${comp.address}...`;
+    }
+
+    const match = await resolvePropertyMatchByAddress(comp.address);
+    const existingProperty = data.properties.find((property) => property.pin === match.pin);
+
+    if (!isPropertyFullyLoaded(existingProperty)) {
+      if (compScrapeProgress) {
+        compScrapeProgress.textContent = `Fetching full property data for ${match.address} before opening the report...`;
+      }
+      await fetchFullPropertyRecord(match);
+    }
+
+    const reportUrl = `/api/scrape/report?pin=${encodeURIComponent(match.pin)}`;
+    if (useCurrentTab) {
+      window.location.assign(reportUrl);
+    } else {
+      reportWindow.location.replace(reportUrl);
+    }
+
+    if (compScrapeProgress) {
+      compScrapeProgress.style.display = 'none';
+      compScrapeProgress.textContent = 'Auto-importing comparable histories...';
+    }
+  } catch (error) {
+    if (reportWindow && !reportWindow.closed) {
+      reportWindow.close();
+    }
+    if (compScrapeProgress) {
+      compScrapeProgress.style.display = 'block';
+      compScrapeProgress.textContent = error.message || String(error);
+    }
+    throw error;
+  }
+}
+
+function renderNeighborCandidates(results, startDetailedScrape) {
+  const neighborResults = document.getElementById('neighborResults');
+  const neighborStatus = document.getElementById('neighborStatus');
+
+  if (!neighborResults || !neighborStatus) return;
+
+  neighborhoodCandidates = results;
+  if (results.length === 0) {
+    neighborResults.style.display = 'none';
+    neighborResults.innerHTML = '';
+    neighborStatus.textContent = 'No nearby homes found for this anchor address.';
+    return;
+  }
+
+  const rows = results.map((p, idx) => {
+    const exists = data.properties.some(existing => existing.pin === p.pin);
+    const action = exists
+      ? `<button class="btn btn-small btn-secondary neighbor-action-btn" data-action="view" data-index="${idx}">View</button>`
+      : `<button class="btn btn-small neighbor-action-btn" data-action="fetch" data-index="${idx}">Fetch Details</button>`;
+
+    return `
+      <tr>
+        <td>${escapeHTML(cleanAddress(p.address || 'Unknown Address'))}</td>
+        <td>${escapeHTML(obfuscateName(p.owner) || 'Unknown Owner')}</td>
+        <td>${escapeHTML(p.pin || '—')}</td>
+        <td>${action}</td>
+      </tr>
+    `;
+  }).join('');
+
+  neighborResults.innerHTML = `
+    <table class="modal-table">
+      <thead>
+        <tr>
+          <th>Address</th>
+          <th>Owner</th>
+          <th>PIN</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+  neighborResults.style.display = 'block';
+  neighborStatus.textContent = `${results.length} nearby home${results.length === 1 ? '' : 's'} found.`;
+
+  neighborResults.querySelectorAll('.neighbor-action-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const index = parseInt(btn.dataset.index || '-1', 10);
+      if (index < 0 || index >= neighborhoodCandidates.length) return;
+      const candidate = neighborhoodCandidates[index];
+      if (!candidate || !candidate.pin) return;
+
+      if (btn.dataset.action === 'view') {
+        renderPropertyDetails(candidate.pin);
+        return;
+      }
+
+      startDetailedScrape(candidate.pin, candidate.address || '', candidate.owner || '');
+    });
+  });
 }
 
 // ---- Data Loading & Processing ----
@@ -566,10 +855,7 @@ function getPropertySortValue(property) {
   }
 }
 
-function renderPropertyTable(filter = '') {
-  const tbody = document.getElementById('propertyTableBody');
-  if (!tbody) return;
-
+function getFilteredAndSortedProperties(filter = '') {
   let properties = [...data.properties];
 
   if (filter) {
@@ -598,6 +884,15 @@ function renderPropertyTable(filter = '') {
     return sortDirection === 'asc' ? aVal - bVal : bVal - aVal;
   });
 
+  return properties;
+}
+
+function renderPropertyTable(filter = '') {
+  const tbody = document.getElementById('propertyTableBody');
+  if (!tbody) return;
+
+  const properties = getFilteredAndSortedProperties(filter);
+
   tbody.innerHTML = properties.map(p => {
     const latest = getLatestAppraisal(p, 2026);
     const prev = getLatestAppraisal(p, 2025);
@@ -606,11 +901,13 @@ function renderPropertyTable(filter = '') {
     const dollarDiff = (latest && prev) ? latest.total - prev.total : null;
 
     const countyUrl = `https://ssc.sedgwickcounty.org/propertytax/realpropertyvalues.aspx?pin=${p.pin}`;
+    const pdfUrl = `/api/scrape/report?pin=${encodeURIComponent(p.pin)}`;
+    const detailsUrl = `/admin/property-details.html?pin=${encodeURIComponent(p.pin)}`;
 
     return `
       <tr data-pin="${escapeHTML(p.pin)}">
-        <td>${escapeHTML(cleanAddress(p.address))} <a href="${countyUrl}" target="_blank" rel="noopener" class="county-link" title="View on Sedgwick County" onclick="event.stopPropagation()">↗</a></td>
-        <td>${escapeHTML(obfuscateName(p.owner)) || '—'}</td>
+        <td>${escapeHTML(cleanAddress(p.address))} <a href="${countyUrl}" target="_blank" rel="noopener" class="county-link" title="View county property report" onclick="event.stopPropagation()">↗</a> <a href="${pdfUrl}" target="_blank" rel="noopener" class="county-link" title="Open comparable sales PDF" onclick="event.stopPropagation()">PDF</a> <a href="${detailsUrl}" class="county-link" title="Open rich property intelligence details" onclick="event.stopPropagation()">DETAILS</a></td>
+        <td>${escapeHTML(displayOwnerName(p.owner)) || '—'}</td>
         <td>${latest ? formatCurrency(latest.total) : '—'}</td>
         <td>${prev ? formatCurrency(prev.total) : '—'}</td>
         <td class="${changeClass}">${latest?.change || '—'}</td>
@@ -623,17 +920,249 @@ function renderPropertyTable(filter = '') {
   }).join('');
 }
 
+function getCurrentPropertyTableFilter() {
+  return document.getElementById('searchInput')?.value || '';
+}
+
+function getPrintablePropertyTableHtml() {
+  const propertyTable = document.getElementById('propertyTable');
+  if (!propertyTable) return '';
+
+  const clonedTable = propertyTable.cloneNode(true);
+  clonedTable.removeAttribute('id');
+
+  clonedTable.querySelectorAll('.county-link').forEach(link => link.remove());
+  clonedTable.querySelectorAll('th.sortable').forEach(th => {
+    th.classList.remove('sortable', 'active', 'asc', 'desc');
+    th.removeAttribute('data-sort');
+  });
+  clonedTable.querySelectorAll('[onclick]').forEach(el => el.removeAttribute('onclick'));
+
+  return clonedTable.outerHTML;
+}
+
+function buildPropertyTablePrintHtml(tableHtml, rowCount, filter = '') {
+  const sortLabel = document.querySelector(`th.sortable[data-sort="${sortColumn}"]`)?.textContent?.trim() || sortColumn;
+  const directionLabel = sortDirection === 'asc' ? 'Ascending' : 'Descending';
+  const printedAt = new Date().toLocaleString();
+  const filterLabel = filter ? filter : 'All properties';
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>All Properties Print View</title>
+    <style>
+      @page {
+        size: landscape;
+        margin: 0.45in;
+      }
+
+      :root {
+        color-scheme: light;
+      }
+
+      * {
+        box-sizing: border-box;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      body {
+        margin: 0;
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        color: #111111;
+        background: #ffffff;
+      }
+
+      .print-shell {
+        width: 100%;
+      }
+
+      .print-header {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        align-items: flex-end;
+        border-bottom: 2px solid #111111;
+        padding-bottom: 0.75rem;
+        margin-bottom: 0.9rem;
+      }
+
+      .print-title {
+        font-family: Georgia, serif;
+        font-size: 28px;
+        line-height: 1.1;
+        margin: 0 0 0.35rem;
+      }
+
+      .print-subtitle,
+      .print-meta {
+        font-size: 12px;
+        color: #444444;
+        margin: 0.1rem 0;
+      }
+
+      .print-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+      }
+
+      .print-table th,
+      .print-table td {
+        border: 1px solid #111111;
+        padding: 6px 7px;
+        font-size: 11px;
+        vertical-align: top;
+        text-align: left;
+        word-break: break-word;
+      }
+
+      .print-table th {
+        background: #f1ede3;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+
+      .print-table a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .positive {
+        color: #b71c1c;
+        font-weight: 700;
+      }
+
+      .negative {
+        color: #1b5e20;
+        font-weight: 700;
+      }
+
+      .neutral {
+        color: #444444;
+        font-weight: 700;
+      }
+
+      .print-note {
+        margin-top: 0.75rem;
+        font-size: 11px;
+        color: #555555;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="print-shell">
+      <div class="print-header">
+        <div>
+          <h1 class="print-title">All Properties</h1>
+          <p class="print-subtitle">Current rendered admin table snapshot.</p>
+          <p class="print-meta">Filter: ${escapeHTML(filterLabel)} | Sort: ${escapeHTML(sortLabel)} (${escapeHTML(directionLabel)}) | Rows: ${escapeHTML(String(rowCount))}</p>
+        </div>
+        <div>
+          <p class="print-meta">Printed: ${escapeHTML(printedAt)}</p>
+        </div>
+      </div>
+
+      ${tableHtml}
+
+      <p class="print-note">Use the browser destination selector to print on paper or Save as PDF. This view is forced to landscape mode.</p>
+    </div>
+
+    <script>
+      window.addEventListener('load', () => {
+        window.setTimeout(() => {
+          window.focus();
+          window.print();
+        }, 150);
+      });
+
+      window.addEventListener('afterprint', () => {
+        window.close();
+      });
+    </script>
+  </body>
+</html>`;
+}
+
+function openPropertyTablePrintView() {
+  const filter = getCurrentPropertyTableFilter();
+  const tableHtml = getPrintablePropertyTableHtml();
+  const rowCount = document.querySelectorAll('#propertyTableBody tr').length;
+  const printTableBtn = document.getElementById('printTableBtn');
+
+  if (!tableHtml || rowCount === 0) {
+    window.alert('There are no properties in the current filtered view to print.');
+    return;
+  }
+
+  if (printTableBtn) {
+    printTableBtn.disabled = true;
+    printTableBtn.textContent = 'Preparing Print View...';
+  }
+
+  window.setTimeout(() => {
+    let printFrame = document.getElementById('propertyTablePrintFrame');
+    if (!printFrame) {
+      printFrame = document.createElement('iframe');
+      printFrame.id = 'propertyTablePrintFrame';
+      printFrame.title = 'Property table print frame';
+      printFrame.setAttribute('aria-hidden', 'true');
+      printFrame.style.position = 'fixed';
+      printFrame.style.right = '0';
+      printFrame.style.bottom = '0';
+      printFrame.style.width = '1px';
+      printFrame.style.height = '1px';
+      printFrame.style.opacity = '0';
+      printFrame.style.border = '0';
+      printFrame.style.pointerEvents = 'none';
+      document.body.appendChild(printFrame);
+    }
+
+    const printDocument = printFrame.contentWindow?.document;
+    if (!printDocument || !printFrame.contentWindow) {
+      if (printTableBtn) {
+        printTableBtn.disabled = false;
+        printTableBtn.textContent = 'Print / Save PDF';
+      }
+      window.alert('Unable to prepare the print frame in this browser.');
+      return;
+    }
+
+    printDocument.open();
+    printDocument.write(buildPropertyTablePrintHtml(tableHtml, rowCount, filter));
+    printDocument.close();
+
+    window.setTimeout(() => {
+      try {
+        printFrame.contentWindow.focus();
+        printFrame.contentWindow.print();
+      } finally {
+        if (printTableBtn) {
+          printTableBtn.disabled = false;
+          printTableBtn.textContent = 'Print / Save PDF';
+        }
+      }
+    }, 150);
+  }, 0);
+}
+
 // ---- Property Details Rendering (Modal or Inline) ----
 
 function renderPropertyDetails(pin) {
   const property = data.properties.find(p => p.pin === pin);
   if (!property) return;
 
+  activePropertyPin = property.pin;
+  activePropertyAddress = property.address || '';
+
   const titleEl = document.getElementById('modalTitle') || document.getElementById('searchResultTitle');
   const subtitleEl = document.getElementById('modalSubtitle') || document.getElementById('searchResultSubtitle');
   
   if (titleEl) titleEl.textContent = cleanAddress(property.address);
-  if (subtitleEl) subtitleEl.textContent = `PIN: ${property.pin} • ${obfuscateName(property.owner) || 'Unknown Owner'}`;
+  if (subtitleEl) subtitleEl.textContent = `PIN: ${property.pin} • ${displayOwnerName(property.owner) || 'Unknown Owner'}`;
 
   const prefix = document.getElementById('modalTaxBreakdown') ? 'modal' : 'inline';
   const taxSection = document.getElementById(`${prefix}TaxBreakdown`);
@@ -648,8 +1177,8 @@ function renderPropertyDetails(pin) {
       
       const currentTax = property.taxBill.amount;
 
-      let estNewTax = 0;
-      let formulaHTML = "";
+      let estNewTax;
+      let formulaHTML;
 
       const genTax = property.taxBill.genTax;
       const specials = property.taxBill.specials;
@@ -897,14 +1426,30 @@ function renderPropertyDetails(pin) {
         </div>
       `;
 
-      compBody.innerHTML = cs.comps.map(c => `
+      compBody.innerHTML = cs.comps.map((c, index) => `
         <tr>
           <td><strong>${escapeHTML(c.quickRef) || '—'}</strong></td>
-          <td>${c.address ? `<a href="https://www.google.com/search?q=${encodeURIComponent(c.address)}" target="_blank" rel="noopener noreferrer">${escapeHTML(c.address)}</a>` : '—'}</td>
+          <td>${c.address ? `<a href="#" class="comp-report-link" data-comp-index="${index}">${escapeHTML(c.address)}</a>` : '—'}</td>
           <td>${escapeHTML(c.yearBuilt) || '—'}</td>
           <td>${c.mktAdjSalePrice ? formatCurrency(c.mktAdjSalePrice) : '—'}</td>
         </tr>
       `).join('');
+
+      compBody.querySelectorAll('.comp-report-link').forEach((link) => {
+        link.addEventListener('click', async (event) => {
+          event.preventDefault();
+          const compIndex = Number.parseInt(link.dataset.compIndex || '-1', 10);
+          const comp = cs.comps[compIndex];
+          if (!comp?.address) return;
+
+          try {
+            await openComparableSalesReport(comp);
+          } catch (error) {
+            console.error('Failed to open comparable sales report:', error);
+            alert(error.message || 'Failed to open comparable sales report.');
+          }
+        });
+      });
     } else {
       compSection.style.display = 'block';
       compSummary.innerHTML = '<p style="color: var(--text-muted); font-style: italic; text-align: center; padding: 1rem 0;">No comparable sales records exist for this property in the county database.</p>';
@@ -934,6 +1479,20 @@ function renderPropertyDetails(pin) {
   }
 
   renderNeighborhoodMap(property);
+
+  const neighborSearchSection = document.getElementById('neighborSearchSection');
+  const neighborStatus = document.getElementById('neighborStatus');
+  const neighborResults = document.getElementById('neighborResults');
+  if (neighborSearchSection) {
+    neighborSearchSection.style.display = 'block';
+  }
+  if (neighborStatus) {
+    neighborStatus.textContent = 'Click Find Nearby Homes to load homes within about 3 blocks.';
+  }
+  if (neighborResults) {
+    neighborResults.style.display = 'none';
+    neighborResults.innerHTML = '';
+  }
 }
 
 function clearActiveProperty() {
@@ -948,6 +1507,10 @@ function clearActiveProperty() {
       searchSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
+
+  activePropertyPin = null;
+  activePropertyAddress = '';
+  neighborhoodCandidates = [];
 }
 
 function closeModal() {
@@ -1055,8 +1618,9 @@ function setupEventListeners() {
   if (adHocBtn) {
     adHocBtn.addEventListener('click', async () => {
       const address = adHocAddress.value.trim();
+      const searchMode = (document.getElementById('adHocMode')?.value || 'exact').toLowerCase();
       if (!address) return;
-      if (address.includes('-')) {
+      if (searchMode === 'exact' && address.includes('-')) {
         alert('Range addresses are not supported. Please enter a single address.');
         return;
       }
@@ -1068,11 +1632,16 @@ function setupEventListeners() {
       validationPopup.style.display = 'none';
 
       try {
-        const res = await fetch(`/api/scrape/search?address=${encodeURIComponent(address)}`);
+        const res = await fetch(`/api/scrape/search?address=${encodeURIComponent(address)}&mode=${encodeURIComponent(searchMode)}&blocks=3`);
         const resultData = await res.json();
 
         if (resultData.error) throw new Error(resultData.error);
         if (!resultData.properties || resultData.properties.length === 0) throw new Error('No properties found. Try an exact address, PIN, or AIN.');
+
+        const validationTitle = document.querySelector('#validationPopup .validation-title');
+        if (validationTitle) {
+          validationTitle.textContent = searchMode === 'neighborhood' ? 'Select Nearby Home' : 'Verify Property';
+        }
 
         validationResults.innerHTML = resultData.properties.map(p => `
           <div class="validation-item">
@@ -1235,64 +1804,11 @@ function setupEventListeners() {
 
     try {
       // Step 1: Search to get PIN
-      let searchAddress = comp.address;
-      let searchRes = await fetch(`/api/scrape/search?address=${encodeURIComponent(searchAddress)}`);
-      let searchData = await searchRes.json();
+      const match = await resolvePropertyMatchByAddress(comp.address);
+      const existingProperty = data.properties.find((property) => property.pin === match.pin);
 
-      // Fallback: The county PDF often appends the city name to the address, which breaks their own search
-      if ((!searchData.properties || searchData.properties.length === 0) && searchAddress.includes(' ')) {
-        const parts = searchAddress.trim().split(' ');
-        parts.pop(); // Remove last word (e.g. MULVANE)
-        searchAddress = parts.join(' ');
-        searchRes = await fetch(`/api/scrape/search?address=${encodeURIComponent(searchAddress)}`);
-        searchData = await searchRes.json();
-      }
-
-      // Fallback 2: Handle two-word cities (e.g. VALLEY CENTER)
-      if ((!searchData.properties || searchData.properties.length === 0) && searchAddress.includes(' ')) {
-        const parts = searchAddress.trim().split(' ');
-        parts.pop(); 
-        searchAddress = parts.join(' ');
-        searchRes = await fetch(`/api/scrape/search?address=${encodeURIComponent(searchAddress)}`);
-        searchData = await searchRes.json();
-      }
-
-      if (!searchData.error && searchData.properties && searchData.properties.length > 0) {
-        const match = searchData.properties[0]; // Take best match
-        
-        // Ensure it's not already in our local dataset to avoid redundant scrapes
-        const isAlreadyScraped = data.properties.some(p => p.pin === match.pin);
-        
-        if (!isAlreadyScraped) {
-          // Step 2: Hit stream API using standard fetch and wait for it to finish
-          const streamUrl = `/api/scrape/stream?pin=${match.pin}&address=${encodeURIComponent(match.address)}&owner=${encodeURIComponent(match.owner)}&t=${Date.now()}`;
-          const scrapeRes = await fetch(streamUrl);
-          
-          // Read the SSE response to completion so the server doesn't throw a broken pipe
-          const text = await scrapeRes.text();
-          
-          // Try to extract the final complete payload to update our UI
-          try {
-            const lines = text.split('\n');
-            for (const line of lines) {
-              if (line.startsWith('data: ')) {
-                const payload = JSON.parse(line.substring(6));
-                if (payload.complete && payload.property) {
-                  data.properties.push(payload.property);
-                  data.totalProperties = data.properties.length;
-                  const trendPropCount = document.getElementById('trendPropertyCount');
-                  if (trendPropCount) trendPropCount.textContent = data.totalProperties;
-                  populateSummaryCards();
-                  renderTrendChart();
-                  renderDistributionChart();
-                  renderMap();
-                }
-              }
-            }
-          } catch (e) {
-            console.warn('Failed to parse comp scrape result:', e);
-          }
-        }
+      if (!isPropertyFullyLoaded(existingProperty)) {
+        await fetchFullPropertyRecord(match);
       }
     } catch (err) {
       console.warn('Failed to auto-scrape comp:', comp.address, err);
@@ -1302,12 +1818,50 @@ function setupEventListeners() {
     startCompScrapeQueue(comps, index + 1, onComplete);
   }
 
+  const findNeighborsBtn = document.getElementById('findNeighborsBtn');
+  const neighborStatus = document.getElementById('neighborStatus');
+  if (findNeighborsBtn) {
+    findNeighborsBtn.addEventListener('click', async () => {
+      if (!activePropertyAddress) return;
+
+      findNeighborsBtn.disabled = true;
+      const prevText = findNeighborsBtn.textContent;
+      findNeighborsBtn.textContent = 'Searching...';
+      if (neighborStatus) {
+        neighborStatus.textContent = 'Searching nearby homes around this address...';
+      }
+
+      try {
+        const res = await fetch(`/api/scrape/search?address=${encodeURIComponent(activePropertyAddress)}&mode=neighborhood&blocks=3`);
+        const payload = await res.json();
+        if (!res.ok || payload.error) {
+          throw new Error(payload.error || 'Neighborhood search failed.');
+        }
+
+        const filtered = (payload.properties || []).filter(p => p && p.pin && p.pin !== activePropertyPin);
+        renderNeighborCandidates(filtered, startDetailedScrape);
+      } catch (err) {
+        if (neighborStatus) {
+          neighborStatus.textContent = `Error: ${err.message}`;
+        }
+      } finally {
+        findNeighborsBtn.disabled = false;
+        findNeighborsBtn.textContent = prevText;
+      }
+    });
+  }
+
   // Search in table (only on properties page)
   const searchInput = document.getElementById('searchInput');
   if (searchInput) {
     searchInput.addEventListener('input', (e) => {
       renderPropertyTable(e.target.value);
     });
+  }
+
+  const printTableBtn = document.getElementById('printTableBtn');
+  if (printTableBtn) {
+    printTableBtn.addEventListener('click', openPropertyTablePrintView);
   }
 
   // Sort table (only on properties page)
@@ -1441,7 +1995,7 @@ function setupHelpModal() {
       changelogModalOverlay.classList.add('active');
       document.body.style.overflow = 'hidden';
       try {
-        const res = await fetch('/changelog.json?t=' + new Date().getTime());
+        const res = await fetch('/changelog.json?rev=' + encodeURIComponent(BUILD_REVISION));
         if (!res.ok) throw new Error('Failed to load changelog');
         const commits = await res.json();
         
@@ -1464,7 +2018,7 @@ function setupHelpModal() {
         });
         html += '</div>';
         changelogContent.innerHTML = html;
-      } catch (err) {
+      } catch (_err) {
         changelogContent.innerHTML = '<p style="color: var(--accent-rose);">Failed to load changelog. Try again later.</p>';
       }
     });

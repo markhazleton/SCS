@@ -21,6 +21,7 @@ await page.goto('https://ssc.sedgwickcounty.org/propertytax/realpropertyvalues.a
 });
 
 const result = await page.evaluate(() => {
+  /* global document */
   const tables = document.querySelectorAll('table.table-striped');
   const output = [];
   
@@ -44,7 +45,7 @@ const result = await page.evaluate(() => {
         cells: [],
       };
       
-      cells.forEach((cell, cIdx) => {
+      cells.forEach((cell) => {
         rowInfo.cells.push({
           tag: cell.tagName,
           text: cell.textContent.trim().substring(0, 100),

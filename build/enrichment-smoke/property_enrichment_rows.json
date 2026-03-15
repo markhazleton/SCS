@@ -1,0 +1,387 @@
+[
+  {
+    "pin": "00129688",
+    "parcel": {
+      "situsAddress": null,
+      "ownerName": null,
+      "taxUnit": "B 09464",
+      "neighborhoodCode": null,
+      "acreage": 0.15123,
+      "lotSquareFeet": 6587.82392,
+      "yearBuilt": null,
+      "bedrooms": null,
+      "fullBaths": null,
+      "halfBaths": null,
+      "totalSquareFeet": null,
+      "landValue": null,
+      "improvementValue": null,
+      "totalValue": null,
+      "lastSaleYear": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "parcelId": "00129688",
+        "accountNumber": "087128330420702100",
+        "marketGroup": "20173003900",
+        "buildingType": null,
+        "propertyClass": null
+      }
+    },
+    "demographics": {
+      "censusGeoid": "20173003900",
+      "datasetYear": null,
+      "populationTotal": 4583,
+      "householdsTotal": null,
+      "medianHouseholdIncome": 37139.0,
+      "ownerOccupiedPct": 43.24,
+      "medianHomeValue": 89600.0,
+      "medianYearBuilt": null,
+      "bachelorDegreePct": 7.87,
+      "povertyPct": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "educationRate": 0.07870210562651019,
+        "homeownershipRate": 0.43241758241758244
+      }
+    },
+    "flood": null,
+    "wichita": {
+      "insideWichita": true,
+      "zoningCode": "TF-3",
+      "zoningLabel": "TF-3",
+      "neighborhoodName": null,
+      "neighborhoodNumber": null,
+      "crimeIncidents90d": null,
+      "violentCrime90d": null,
+      "propertyCrime90d": null,
+      "nearestCrimeDistanceM": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "crimeRate": null
+      }
+    },
+    "status": {
+      "generatedAt": "2026-03-15T00:24:56Z",
+      "tool": "property_intelligence",
+      "sedgwick-parcel": {
+        "ok": true
+      },
+      "census-acs": {
+        "ok": true
+      },
+      "fema-flood": {
+        "ok": false
+      },
+      "wichita-open-data": {
+        "ok": true
+      }
+    }
+  },
+  {
+    "pin": "00151595",
+    "parcel": {
+      "situsAddress": null,
+      "ownerName": null,
+      "taxUnit": "C 070630002",
+      "neighborhoodCode": null,
+      "acreage": 0.24986,
+      "lotSquareFeet": 10883.92186,
+      "yearBuilt": null,
+      "bedrooms": null,
+      "fullBaths": null,
+      "halfBaths": null,
+      "totalSquareFeet": null,
+      "landValue": null,
+      "improvementValue": null,
+      "totalValue": null,
+      "lastSaleYear": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "parcelId": "00151595",
+        "accountNumber": "087126230420100300",
+        "marketGroup": "20173002200",
+        "buildingType": null,
+        "propertyClass": null
+      }
+    },
+    "demographics": {
+      "censusGeoid": "20173002200",
+      "datasetYear": null,
+      "populationTotal": 1731,
+      "householdsTotal": null,
+      "medianHouseholdIncome": 116681.0,
+      "ownerOccupiedPct": 72.36,
+      "medianHomeValue": 276500.0,
+      "medianYearBuilt": null,
+      "bachelorDegreePct": 71.83,
+      "povertyPct": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "educationRate": 0.7182637182637183,
+        "homeownershipRate": 0.7236315086782377
+      }
+    },
+    "flood": null,
+    "wichita": {
+      "insideWichita": true,
+      "zoningCode": "TF-3",
+      "zoningLabel": "TF-3",
+      "neighborhoodName": null,
+      "neighborhoodNumber": null,
+      "crimeIncidents90d": null,
+      "violentCrime90d": null,
+      "propertyCrime90d": null,
+      "nearestCrimeDistanceM": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "crimeRate": null
+      }
+    },
+    "status": {
+      "generatedAt": "2026-03-15T00:24:56Z",
+      "tool": "property_intelligence",
+      "sedgwick-parcel": {
+        "ok": true
+      },
+      "census-acs": {
+        "ok": true
+      },
+      "fema-flood": {
+        "ok": false
+      },
+      "wichita-open-data": {
+        "ok": true
+      }
+    }
+  },
+  {
+    "pin": "00195359",
+    "parcel": {
+      "situsAddress": null,
+      "ownerName": null,
+      "taxUnit": "C 48210",
+      "neighborhoodCode": null,
+      "acreage": 0.20036,
+      "lotSquareFeet": 8728.09751,
+      "yearBuilt": null,
+      "bedrooms": null,
+      "fullBaths": null,
+      "halfBaths": null,
+      "totalSquareFeet": null,
+      "landValue": null,
+      "improvementValue": null,
+      "totalValue": null,
+      "lastSaleYear": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "parcelId": "00195359",
+        "accountNumber": "087109300340501400",
+        "marketGroup": "20173010106",
+        "buildingType": null,
+        "propertyClass": null
+      }
+    },
+    "demographics": {
+      "censusGeoid": "20173010106",
+      "datasetYear": null,
+      "populationTotal": 3239,
+      "householdsTotal": null,
+      "medianHouseholdIncome": 92808.0,
+      "ownerOccupiedPct": 62.62,
+      "medianHomeValue": 281400.0,
+      "medianYearBuilt": null,
+      "bachelorDegreePct": 54.14,
+      "povertyPct": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "educationRate": 0.5413953488372093,
+        "homeownershipRate": 0.6262214983713354
+      }
+    },
+    "flood": null,
+    "wichita": {
+      "insideWichita": true,
+      "zoningCode": "SF-5",
+      "zoningLabel": "SF-5",
+      "neighborhoodName": null,
+      "neighborhoodNumber": null,
+      "crimeIncidents90d": null,
+      "violentCrime90d": null,
+      "propertyCrime90d": null,
+      "nearestCrimeDistanceM": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "crimeRate": null
+      }
+    },
+    "status": {
+      "generatedAt": "2026-03-15T00:24:56Z",
+      "tool": "property_intelligence",
+      "sedgwick-parcel": {
+        "ok": true
+      },
+      "census-acs": {
+        "ok": true
+      },
+      "fema-flood": {
+        "ok": false
+      },
+      "wichita-open-data": {
+        "ok": true
+      }
+    }
+  },
+  {
+    "pin": "00197813",
+    "parcel": {
+      "situsAddress": null,
+      "ownerName": null,
+      "taxUnit": "D 00047",
+      "neighborhoodCode": null,
+      "acreage": 0.15173,
+      "lotSquareFeet": 6609.28498,
+      "yearBuilt": null,
+      "bedrooms": null,
+      "fullBaths": null,
+      "halfBaths": null,
+      "totalSquareFeet": null,
+      "landValue": null,
+      "improvementValue": null,
+      "totalValue": null,
+      "lastSaleYear": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "parcelId": "00197813",
+        "accountNumber": "087124200320400300G",
+        "marketGroup": "20173004302",
+        "buildingType": null,
+        "propertyClass": null
+      }
+    },
+    "demographics": {
+      "censusGeoid": "20173004302",
+      "datasetYear": null,
+      "populationTotal": 2284,
+      "householdsTotal": null,
+      "medianHouseholdIncome": 46101.0,
+      "ownerOccupiedPct": 15.35,
+      "medianHomeValue": 84100.0,
+      "medianYearBuilt": null,
+      "bachelorDegreePct": 36.74,
+      "povertyPct": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "educationRate": 0.36735778841042,
+        "homeownershipRate": 0.15349740932642486
+      }
+    },
+    "flood": null,
+    "wichita": {
+      "insideWichita": true,
+      "zoningCode": "GC",
+      "zoningLabel": "GC",
+      "neighborhoodName": null,
+      "neighborhoodNumber": null,
+      "crimeIncidents90d": null,
+      "violentCrime90d": null,
+      "propertyCrime90d": null,
+      "nearestCrimeDistanceM": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "crimeRate": null
+      }
+    },
+    "status": {
+      "generatedAt": "2026-03-15T00:24:56Z",
+      "tool": "property_intelligence",
+      "sedgwick-parcel": {
+        "ok": true
+      },
+      "census-acs": {
+        "ok": true
+      },
+      "fema-flood": {
+        "ok": false
+      },
+      "wichita-open-data": {
+        "ok": true
+      }
+    }
+  },
+  {
+    "pin": "30013485",
+    "parcel": {
+      "situsAddress": null,
+      "ownerName": null,
+      "taxUnit": null,
+      "neighborhoodCode": null,
+      "acreage": 1.00025,
+      "lotSquareFeet": 43571.05493,
+      "yearBuilt": null,
+      "bedrooms": null,
+      "fullBaths": null,
+      "halfBaths": null,
+      "totalSquareFeet": null,
+      "landValue": null,
+      "improvementValue": null,
+      "totalValue": null,
+      "lastSaleYear": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "parcelId": "30013485",
+        "accountNumber": "087192100410200500",
+        "marketGroup": "20173009605",
+        "buildingType": null,
+        "propertyClass": null
+      }
+    },
+    "demographics": {
+      "censusGeoid": "20173009605",
+      "datasetYear": null,
+      "populationTotal": 6268,
+      "householdsTotal": null,
+      "medianHouseholdIncome": 111579.0,
+      "ownerOccupiedPct": 90.49,
+      "medianHomeValue": 244800.0,
+      "medianYearBuilt": null,
+      "bachelorDegreePct": 44.33,
+      "povertyPct": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "educationRate": 0.44328850545546816,
+        "homeownershipRate": 0.9049466537342385
+      }
+    },
+    "flood": null,
+    "wichita": {
+      "insideWichita": true,
+      "zoningCode": "SF-20",
+      "zoningLabel": "SF-20",
+      "neighborhoodName": null,
+      "neighborhoodNumber": null,
+      "crimeIncidents90d": null,
+      "violentCrime90d": null,
+      "propertyCrime90d": null,
+      "nearestCrimeDistanceM": null,
+      "sourceUpdatedAt": "2026-03-15T00:24:56Z",
+      "raw": {
+        "crimeRate": null
+      }
+    },
+    "status": {
+      "generatedAt": "2026-03-15T00:24:56Z",
+      "tool": "property_intelligence",
+      "sedgwick-parcel": {
+        "ok": true
+      },
+      "census-acs": {
+        "ok": true
+      },
+      "fema-flood": {
+        "ok": false
+      },
+      "wichita-open-data": {
+        "ok": true
+      }
+    }
+  }
+]

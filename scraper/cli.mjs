@@ -6,10 +6,8 @@ import { scrapeQuery } from './scrape.mjs';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_SEARCH_QUERY = '800-1100 N Cedar Brook';
 
-console.log('=== Sedgwick County Tax Appraisal Scraper (HTTP) ===
-');
-console.log(`Searching for: "${DEFAULT_SEARCH_QUERY}"
-`);
+console.log('=== Sedgwick County Tax Appraisal Scraper (HTTP) ===\n');
+console.log(`Searching for: "${DEFAULT_SEARCH_QUERY}"\n`);
 
 try {
   const results = await scrapeQuery(DEFAULT_SEARCH_QUERY, (msg) => console.log(`  ${msg}`));
@@ -27,8 +25,7 @@ try {
   const outPath = join(outDir, 'data.json');
   writeFileSync(outPath, JSON.stringify(output, null, 2));
 
-  console.log(`
-Done! Data written to ${outPath}`);
+  console.log(`\nDone! Data written to ${outPath}`);
   console.log(`Total properties: ${results.length}`);
 
   const withErrors = results.filter(r => r.error);

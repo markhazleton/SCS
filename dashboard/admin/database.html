@@ -3,12 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="build-revision" content="__BUILD_REVISION__" />
+    <meta name="build-date" content="__BUILD_DATE__" />
     <title>Squeeze Admin | Database Editor</title>
-    <link rel="icon" type="image/png" href="/logo-icon.png" />
+    <link rel="icon" type="image/png" href="/logo-icon.png?v=__BUILD_REVISION__" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/style.css?v=__BUILD_REVISION__" />
     <style>
       .editor-container { width: 100%; height: calc(100vh - 280px); display: flex; flex-direction: column; }
       #jsonEditor { flex: 1; width: 100%; background: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--glass-border); border-radius: var(--radius-sm); padding: 1rem; font-family: monospace; font-size: 13px; line-height: 1.5; resize: none; outline: none; transition: border-color 0.2s; white-space: pre; overflow: auto; }
@@ -25,7 +27,7 @@
         <div class="header-content">
           <div class="header-left">
             <div class="header-title-wrapper" style="display: flex; align-items: center; margin-bottom: 0.25rem;">
-              <img src="/logo-icon.png" alt="Squeeze Logo" class="site-logo" />
+              <img src="/logo-icon.png?v=__BUILD_REVISION__" alt="Squeeze Logo" class="site-logo" />
               <h1 style="margin-bottom: 0;">Admin <span class="accent">Dashboard</span></h1>
             </div>
             <p class="subtitle" style="margin-top: 0;">Squeeze Data Management</p>
@@ -34,6 +36,7 @@
             <nav class="nav-links" style="display: flex; gap: 1.5rem; align-items: center;">
               <a href="/" class="nav-link" style="opacity: 0.6; margin-right: 1rem;">&larr; Public Site</a>
               <a href="/admin/" class="nav-link">Overview</a>
+              <a href="/admin/properties.html" class="nav-link">Browse Data</a>
               <a href="/admin/properties.html" class="nav-link">Properties</a>
               <a href="/admin/database.html" class="nav-link" style="color: var(--accent-teal); font-weight: bold;">Database</a>
               <a href="/admin/logs.html" class="nav-link">Logs</a>
@@ -62,12 +65,45 @@
               </div>
             </div>
           </div>
+
+          <div class="glass" style="padding: 1rem; margin-bottom: 1rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+              <div>
+                <h3 style="margin-bottom: 0.25rem;">Geocode Review Queue</h3>
+                <p style="margin: 0; color: var(--text-secondary); font-size: var(--text-sm);">Unresolved or low-confidence mapped addresses that need manual review.</p>
+              </div>
+              <button id="refreshGeocodeQueueBtn" class="btn btn-secondary">Refresh Queue</button>
+            </div>
+            <div id="geocodeQueueStatus" style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.5rem;">Loading queue...</div>
+            <div style="max-height: 220px; overflow: auto; border: 1px solid var(--glass-border);">
+              <table class="log-table" style="width: 100%; border-collapse: collapse; font-size: 0.8rem;">
+                <thead>
+                  <tr>
+                    <th style="text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--glass-border);">PIN</th>
+                    <th style="text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--glass-border);">Address</th>
+                    <th style="text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--glass-border);">Geocode</th>
+                    <th style="text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--glass-border);">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="geocodeQueueBody">
+                  <tr><td colspan="4" style="padding: 0.75rem; color: var(--text-muted);">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
           
           <div class="editor-container">
             <textarea id="jsonEditor" spellcheck="false" disabled>Enter a PIN above and click Load to edit a property.</textarea>
           </div>
         </section>
       </main>
+
+      <footer>
+        <p>
+          Created by <a href="mailto:tyler.miranda@gmail.com">Tyler Miranda</a>
+        </p>
+        <p class="build-meta">Build __BUILD_REVISION__ • __BUILD_DATE__</p>
+      </footer>
     </div>
 
     <div id="toast" class="toast"></div>
@@ -78,6 +114,9 @@
       const editor = document.getElementById('jsonEditor');
       const saveBtn = document.getElementById('saveBtn');
       const toast = document.getElementById('toast');
+      const geocodeQueueBody = document.getElementById('geocodeQueueBody');
+      const geocodeQueueStatus = document.getElementById('geocodeQueueStatus');
+      const refreshGeocodeQueueBtn = document.getElementById('refreshGeocodeQueueBtn');
 
       let currentPin = null;
 
@@ -87,11 +126,11 @@
         setTimeout(() => toast.classList.remove('show'), 3000);
       }
 
-      loadBtn.addEventListener('click', async () => {
-        const pin = pinInput.value.trim();
-        if (!pin) {
+      async function loadPropertyByPin(pin) {
+        const normalizedPin = (pin || '').trim();
+        if (!normalizedPin) {
           showToast('Please enter a PIN', 'error');
-          return;
+          return false;
         }
 
         try {
@@ -100,7 +139,7 @@
           editor.disabled = true;
           editor.value = 'Loading...';
           
-          const res = await fetch('/api/admin/data?pin=' + encodeURIComponent(pin) + '&t=' + Date.now());
+          const res = await fetch('/api/admin/data?pin=' + encodeURIComponent(normalizedPin) + '&t=' + Date.now());
           
           if (!res.ok) {
             if (res.status === 404) throw new Error('Property not found in database.');
@@ -109,10 +148,12 @@
           
           const data = await res.json();
           if (data.property) {
-            currentPin = pin;
+            currentPin = normalizedPin;
             editor.value = JSON.stringify(data.property, null, 2);
             editor.disabled = false;
             saveBtn.disabled = false;
+            pinInput.value = normalizedPin;
+            return true;
           } else {
              throw new Error('Invalid response from server.');
           }
@@ -120,10 +161,69 @@
           console.error(err);
           editor.value = err.message || 'Error loading data.';
           currentPin = null;
+          return false;
         } finally {
           loadBtn.disabled = false;
         }
+      }
+
+      loadBtn.addEventListener('click', async () => {
+        const pin = pinInput.value.trim();
+        await loadPropertyByPin(pin);
       });
+
+      async function loadGeocodeQueue() {
+        if (!geocodeQueueBody || !geocodeQueueStatus) return;
+        try {
+          geocodeQueueStatus.textContent = 'Loading queue...';
+          geocodeQueueBody.innerHTML = '<tr><td colspan="4" style="padding: 0.75rem; color: var(--text-muted);">Loading...</td></tr>';
+
+          const res = await fetch('/api/admin/geocode-review?limit=300&t=' + Date.now());
+          const payload = await res.json();
+
+          if (!res.ok || payload.error) {
+            throw new Error(payload.error || 'Failed to load geocode queue.');
+          }
+
+          const items = payload.items || [];
+          geocodeQueueStatus.textContent = items.length === 0
+            ? 'No properties currently need geocode review.'
+            : `${items.length} properties need geocode review.`;
+
+          if (items.length === 0) {
+            geocodeQueueBody.innerHTML = '<tr><td colspan="4" style="padding: 0.75rem; color: var(--text-muted);">Queue is empty.</td></tr>';
+            return;
+          }
+
+          geocodeQueueBody.innerHTML = items.map(item => {
+            const confidence = typeof item.geocodeConfidence === 'number' ? `${item.geocodeConfidence}%` : 'n/a';
+            return `
+              <tr>
+                <td style="padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--glass-border);">${item.pin}</td>
+                <td style="padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--glass-border);">${item.address || '—'}</td>
+                <td style="padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--glass-border);">${item.geocodeStatus || 'unknown'} (${confidence})</td>
+                <td style="padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--glass-border);"><button class="btn btn-secondary" style="padding: 0.2rem 0.6rem; min-width: auto;" data-load-pin="${item.pin}">Load</button></td>
+              </tr>
+            `;
+          }).join('');
+
+          geocodeQueueBody.querySelectorAll('[data-load-pin]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const targetPin = btn.getAttribute('data-load-pin');
+              await loadPropertyByPin(targetPin);
+            });
+          });
+        } catch (error) {
+          geocodeQueueStatus.textContent = `Error: ${error.message}`;
+          geocodeQueueBody.innerHTML = '<tr><td colspan="4" style="padding: 0.75rem; color: var(--accent-rose);">Failed to load queue.</td></tr>';
+        }
+      }
+
+      if (refreshGeocodeQueueBtn) {
+        refreshGeocodeQueueBtn.addEventListener('click', loadGeocodeQueue);
+      }
+
+      loadGeocodeQueue();
 
       saveBtn.addEventListener('click', async () => {
         if (!currentPin) return;

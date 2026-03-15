@@ -1,3 +1,15 @@
+import { getPropertyWithEnrichmentByPin, listPropertiesWithEnrichment } from '../../lib/property-response.js';
+
+function stripMergedEnrichment(property) {
+  if (!property || typeof property !== 'object') {
+    return property;
+  }
+
+  const baseProperty = { ...property };
+  delete baseProperty.enrichment;
+  return baseProperty;
+}
+
 export async function onRequest(context) {
   const { env, request } = context;
   const url = new URL(request.url);
@@ -7,16 +19,15 @@ export async function onRequest(context) {
       const pin = url.searchParams.get('pin');
       if (pin) {
         // Fetch single property for the DB editor
-        const row = await env.DB.prepare('SELECT data FROM properties WHERE pin = ?').bind(pin).first();
-        if (!row) {
+        const property = await getPropertyWithEnrichmentByPin(env, pin);
+        if (!property) {
           return new Response(JSON.stringify({ error: 'Property not found' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
         }
-        return new Response(JSON.stringify({ property: JSON.parse(row.data) }), { headers: { 'Content-Type': 'application/json' } });
+        return new Response(JSON.stringify({ property }), { headers: { 'Content-Type': 'application/json' } });
       }
 
       // Fetch all properties for the admin table
-      const { results } = await env.DB.prepare('SELECT data FROM properties').all();
-      let properties = results ? results.map(row => JSON.parse(row.data)) : [];
+      const properties = await listPropertiesWithEnrichment(env);
       
       return new Response(JSON.stringify({ properties, totalProperties: properties.length }), { 
         headers: { 'Content-Type': 'application/json' } 
@@ -34,8 +45,9 @@ export async function onRequest(context) {
       }
 
       const prop = body.property;
+      const cleanProperty = stripMergedEnrichment(prop);
       await env.DB.prepare('INSERT OR REPLACE INTO properties (pin, address, owner, data, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)')
-        .bind(prop.pin, prop.address || '', prop.owner || '', JSON.stringify(prop))
+        .bind(cleanProperty.pin, cleanProperty.address || '', cleanProperty.owner || '', JSON.stringify(cleanProperty))
         .run();
 
       return new Response(JSON.stringify({ success: true }), {
@@ -59,9 +71,10 @@ export async function onRequest(context) {
       
       for (const prop of body.properties) {
         if (!prop.pin) continue;
+        const cleanProperty = stripMergedEnrichment(prop);
         statements.push(
           env.DB.prepare('INSERT INTO properties (pin, address, owner, data, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)')
-          .bind(prop.pin, prop.address || '', prop.owner || '', JSON.stringify(prop))
+          .bind(cleanProperty.pin, cleanProperty.address || '', cleanProperty.owner || '', JSON.stringify(cleanProperty))
         );
       }
 

@@ -3,13 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="build-revision" content="__BUILD_REVISION__" />
+    <meta name="build-date" content="__BUILD_DATE__" />
     <title>Sedgwick County Squeeze | All Properties</title>
-    <link rel="icon" type="image/png" href="/logo-icon.png" />
+    <link rel="icon" type="image/png" href="/logo-icon.png?v=__BUILD_REVISION__" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet" />
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/style.css?v=__BUILD_REVISION__" />
   </head>
   <body>
     <!-- Main Content -->
@@ -18,7 +20,7 @@
         <div class="header-content">
           <div class="header-left">
             <div class="header-title-wrapper" style="display: flex; align-items: center; margin-bottom: 0.25rem;">
-              <img src="/logo-icon.png" alt="Squeeze Logo" class="site-logo" />
+              <img src="/logo-icon.png?v=__BUILD_REVISION__" alt="Squeeze Logo" class="site-logo" />
               <h1 style="margin-bottom: 0;">Admin <span class="accent">Dashboard</span></h1>
             </div>
             <p class="subtitle" style="margin-top: 0;">Squeeze Data Management</p>
@@ -27,6 +29,7 @@
             <nav class="nav-links" style="display: flex; gap: 1.5rem; align-items: center;">
               <a href="/" class="nav-link" style="opacity: 0.6; margin-right: 1rem;">&larr; Public Site</a>
               <a href="/admin/" class="nav-link">Overview</a>
+              <a href="/admin/properties.html" class="nav-link">Browse Data</a>
               <a href="/admin/properties.html" class="nav-link" style="color: var(--accent-teal); font-weight: bold;">Properties</a>
               <a href="/admin/database.html" class="nav-link">Database</a>
               <a href="/admin/logs.html" class="nav-link">Logs</a>
@@ -40,13 +43,19 @@
         <section class="table-section" id="tableSection">
           <div class="table-header">
             <h2>All Properties</h2>
-            <div class="search-wrapper">
-              <input
-                type="text"
-                id="searchInput"
-                placeholder="Search by address..."
-                class="search-input"
-              />
+            <div class="table-header-actions">
+              <div class="search-wrapper">
+                <input
+                  type="text"
+                  id="searchInput"
+                  placeholder="Search by address..."
+                  class="search-input"
+                />
+              </div>
+              <div class="table-print-actions">
+                <button type="button" id="printTableBtn" class="btn btn-secondary table-print-btn">Print / Save PDF</button>
+                <p class="table-print-hint">Uses the current sort and search filter, then opens a landscape table-only print view.</p>
+              </div>
             </div>
           </div>
           <div class="table-responsive">
@@ -85,6 +94,7 @@
             >Sedgwick County Property Taxes</a
           >
         </p>
+          <p class="build-meta">Build __BUILD_REVISION__ • __BUILD_DATE__</p>
       </footer>
     </div>
 
@@ -200,6 +210,6 @@
       </div>
     </div>
 
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/main.js?v=__BUILD_REVISION__"></script>
   </body>
 </html>

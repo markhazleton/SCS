@@ -26,7 +26,7 @@ export async function onRequest(context) {
         return context.next();
       }
     }
-  } catch (err) {
+  } catch (_err) {
     // Ignore invalid URLs in headers
   }
 

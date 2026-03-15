@@ -1,6 +1,6 @@
 import { scrapeComparableSales, acceptDisclaimer, scrapeSearchResults } from '../../scraper/scrape.mjs';
 
-export async function onRequest(context) {
+export async function onRequest(_context) {
   try {
     await acceptDisclaimer();
     const search = await scrapeSearchResults('00308309');
@@ -9,7 +9,7 @@ export async function onRequest(context) {
       searchResultLength: search.length,
       compsResult: res || { null_response: true }
     }), { headers: { 'Content-Type': 'application/json' }});
-  } catch (err) {
-    return new Response(JSON.stringify({ error: err.message, stack: err.stack }), { headers: { 'Content-Type': 'application/json' }});
+  } catch (error) {
+    return new Response(JSON.stringify({ error: error.message, stack: error.stack }), { headers: { 'Content-Type': 'application/json' }});
   }
 }

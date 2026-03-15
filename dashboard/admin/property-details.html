@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="build-revision" content="__BUILD_REVISION__" />
+    <meta name="build-date" content="__BUILD_DATE__" />
+    <title>Sedgwick County Squeeze | Property Details</title>
+    <link rel="icon" type="image/png" href="/logo-icon.png?v=__BUILD_REVISION__" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/style.css?v=__BUILD_REVISION__" />
+  </head>
+  <body>
+    <div id="protectedContent">
+      <header class="site-header">
+        <div class="header-content">
+          <div class="header-left">
+            <div class="header-title-wrapper" style="display: flex; align-items: center; margin-bottom: 0.25rem;">
+              <img src="/logo-icon.png?v=__BUILD_REVISION__" alt="Squeeze Logo" class="site-logo" />
+              <h1 style="margin-bottom: 0;">Admin <span class="accent">Dashboard</span></h1>
+            </div>
+            <p class="subtitle" style="margin-top: 0;">Property Intelligence Detail View</p>
+          </div>
+          <div class="header-right">
+            <nav class="nav-links" style="display: flex; gap: 1.5rem; align-items: center;">
+              <a href="/" class="nav-link" style="opacity: 0.6; margin-right: 1rem;">&larr; Public Site</a>
+              <a href="/admin/" class="nav-link">Overview</a>
+              <a href="/admin/properties.html" class="nav-link" style="color: var(--accent-teal); font-weight: bold;">Properties</a>
+              <a href="/admin/database.html" class="nav-link">Database</a>
+              <a href="/admin/logs.html" class="nav-link">Logs</a>
+            </nav>
+          </div>
+        </div>
+      </header>
+
+      <main>
+        <section class="detail-shell">
+          <div class="detail-toolbar">
+            <a href="/admin/properties.html" class="btn btn-secondary">&larr; Back to Properties</a>
+            <div id="detailStatus" class="detail-status">Loading property...</div>
+          </div>
+
+          <section class="detail-hero glass">
+            <div>
+              <p class="detail-eyebrow">Property Intelligence Record</p>
+              <h2 id="detailTitle">Loading...</h2>
+              <p id="detailSubtitle" class="detail-subtitle">Waiting for property data.</p>
+            </div>
+            <div class="detail-hero-actions">
+              <a id="detailCountyLink" href="#" target="_blank" rel="noopener" class="btn btn-secondary">County Report</a>
+              <a id="detailPdfLink" href="#" target="_blank" rel="noopener" class="btn btn-secondary">Comparable PDF</a>
+            </div>
+          </section>
+
+          <section id="detailSummaryGrid" class="detail-summary-grid"></section>
+
+          <section class="detail-grid-two">
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Base Property</h3>
+                <span class="detail-chip">properties</span>
+              </div>
+              <div id="basePropertyFields"></div>
+            </article>
+
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Geocode & Coordinates</h3>
+                <span class="detail-chip">properties.data</span>
+              </div>
+              <div id="geocodeFields"></div>
+            </article>
+          </section>
+
+          <section class="detail-grid-two">
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Appraisal History</h3>
+                <span class="detail-chip">properties.data</span>
+              </div>
+              <div id="appraisalHistory"></div>
+            </article>
+
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Tax Bill</h3>
+                <span class="detail-chip">properties.data</span>
+              </div>
+              <div id="taxBillFields"></div>
+            </article>
+          </section>
+
+          <section class="detail-grid-two">
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Parcel Details</h3>
+                <span class="detail-chip">property_parcel_details</span>
+              </div>
+              <div id="parcelFields"></div>
+            </article>
+
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Demographics</h3>
+                <span class="detail-chip">property_demographics</span>
+              </div>
+              <div id="demographicsFields"></div>
+            </article>
+          </section>
+
+          <section class="detail-grid-two">
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Flood Context</h3>
+                <span class="detail-chip">property_flood_context</span>
+              </div>
+              <div id="floodFields"></div>
+            </article>
+
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Wichita Context</h3>
+                <span class="detail-chip">property_wichita_context</span>
+              </div>
+              <div id="wichitaFields"></div>
+            </article>
+          </section>
+
+          <section class="detail-grid-two">
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Enrichment Status</h3>
+                <span class="detail-chip">property_enrichment_status</span>
+              </div>
+              <div id="statusFields"></div>
+            </article>
+
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Comparable Sales</h3>
+                <span class="detail-chip">properties.data</span>
+              </div>
+              <div id="comparableSalesFields"></div>
+            </article>
+          </section>
+
+          <section class="detail-raw-grid">
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Parcel Raw Payload</h3>
+                <span class="detail-chip">property_parcel_details.raw_json</span>
+              </div>
+              <pre id="parcelRaw" class="detail-json-panel">No parcel raw payload.</pre>
+            </article>
+
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Demographics Raw Payload</h3>
+                <span class="detail-chip">property_demographics.raw_json</span>
+              </div>
+              <pre id="demographicsRaw" class="detail-json-panel">No demographics raw payload.</pre>
+            </article>
+
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Flood Raw Payload</h3>
+                <span class="detail-chip">property_flood_context.raw_json</span>
+              </div>
+              <pre id="floodRaw" class="detail-json-panel">No flood raw payload.</pre>
+            </article>
+
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Wichita Raw Payload</h3>
+                <span class="detail-chip">property_wichita_context.raw_json</span>
+              </div>
+              <pre id="wichitaRaw" class="detail-json-panel">No Wichita raw payload.</pre>
+            </article>
+
+            <article class="glass detail-card detail-card-wide">
+              <div class="detail-card-header">
+                <h3>Full Property JSON</h3>
+                <span class="detail-chip">joined admin API record</span>
+              </div>
+              <pre id="fullPropertyRaw" class="detail-json-panel">Loading full property payload...</pre>
+            </article>
+          </section>
+        </section>
+      </main>
+
+      <footer>
+        <p>
+          Created by <a href="mailto:tyler.miranda@gmail.com">Tyler Miranda</a>
+        </p>
+        <p class="build-meta">Build __BUILD_REVISION__ • __BUILD_DATE__</p>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/property-details.js?v=__BUILD_REVISION__"></script>
+  </body>
+</html>

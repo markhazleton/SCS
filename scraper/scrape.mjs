@@ -1,12 +1,8 @@
 import * as cheerio from 'cheerio';
 import { Buffer } from 'node:buffer';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
 const BASE_URL = 'https://ssc.sedgwickcounty.org/propertytax';
-
-const DEFAULT_SEARCH_QUERY = '800-1100 N Cedar Brook';
 const DELAY_MS = 400; // Delay to be polite to the server
 
 function sleep(ms) {
@@ -240,55 +236,70 @@ export async function scrapeTaxBill(pin) {
   return taxBill;
 }
 
+export async function fetchComparableSalesReportPdf(pin) {
+  const propUrl = `${BASE_URL}/realproperty.aspx?pin=${encodeURIComponent(pin)}`;
+  await fetchWithCookies(propUrl);
+
+  const reportsUrl = `${BASE_URL}/RealPropertyReports.aspx?pin=${encodeURIComponent(pin)}`;
+  const reportsRes = await fetchWithCookies(reportsUrl);
+  const reportsHtml = await reportsRes.text();
+  const $r = cheerio.load(reportsHtml);
+
+  let pdfUrl = '';
+  $r('a').each((i, el) => {
+    if ($r(el).text().trim() === 'Residential Comparable Sales Report') {
+      pdfUrl = $r(el).attr('href');
+    }
+  });
+
+  if (!pdfUrl) return null;
+  if (!pdfUrl.startsWith('http')) pdfUrl = new URL(pdfUrl, BASE_URL).href;
+
+  const pdfRes = await fetchWithCookies(pdfUrl, {
+    headers: {
+      'Referer': reportsUrl,
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+    }
+  });
+
+  if (pdfRes.status !== 200) {
+    console.warn(`Warning: PDF fetch returned status ${pdfRes.status} for URL: ${pdfUrl}`);
+    return null;
+  }
+
+  return {
+    pdfUrl,
+    buffer: Buffer.from(await pdfRes.arrayBuffer())
+  };
+}
+
+function extractComparableSalesReportText(buffer) {
+  const str = buffer.toString('binary');
+  const streamRegex = /stream[\r\n]+([\s\S]*?)[\r\n]+endstream/gm;
+  let match;
+  let text = "";
+
+  while ((match = streamRegex.exec(str)) !== null) {
+    try {
+      const inflated = zlib.inflateSync(Buffer.from(match[1], "binary")).toString("binary");
+      const textMatches = inflated.match(/\((?:[^)(]|\\[)(])*\)/g);
+      if (textMatches) {
+        text += textMatches.map(m => m.slice(1, -1).replace(/\\(\(|\))/g, "$1")).join(" ") + "\n";
+      }
+    } catch(e) {
+      text += `[zlib error: ${e.message}] `;
+    }
+  }
+
+  return text;
+}
+
 export async function scrapeComparableSales(pin) {
   try {
-    // Prime the ASP.NET session with the property
-    const propUrl = `${BASE_URL}/realproperty.aspx?pin=${encodeURIComponent(pin)}`;
-    await fetchWithCookies(propUrl);
+    const report = await fetchComparableSalesReportPdf(pin);
+    if (!report) return null;
 
-    const reportsUrl = `${BASE_URL}/RealPropertyReports.aspx?pin=${encodeURIComponent(pin)}`;
-    const reportsRes = await fetchWithCookies(reportsUrl);
-    const reportsHtml = await reportsRes.text();
-    const $r = cheerio.load(reportsHtml);
-    let pdfUrl = '';
-    $r('a').each((i, el) => {
-      if ($r(el).text().trim() === 'Residential Comparable Sales Report') {
-        pdfUrl = $r(el).attr('href');
-      }
-    });
-
-    if (!pdfUrl) return null;
-    if (!pdfUrl.startsWith('http')) pdfUrl = new URL(pdfUrl, BASE_URL).href;
-
-    const pdfRes = await fetchWithCookies(pdfUrl, {
-      headers: {
-        'Referer': reportsUrl,
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
-      }
-    });
-    
-    if (pdfRes.status !== 200) {
-      console.warn(`Warning: PDF fetch returned status ${pdfRes.status} for URL: ${pdfUrl}`);
-      return null;
-    }
-
-    const buffer = await pdfRes.arrayBuffer();
-    const str = Buffer.from(buffer).toString('binary');
-    const streamRegex = /stream[\r\n]+([\s\S]*?)[\r\n]+endstream/gm;
-    let match;
-    let text = "";
-
-    while ((match = streamRegex.exec(str)) !== null) {
-      try {
-        const inflated = zlib.inflateSync(Buffer.from(match[1], "binary")).toString("binary");
-        const textMatches = inflated.match(/\((?:[^)(]|\\[)(])*\)/g);
-        if (textMatches) {
-          text += textMatches.map(m => m.slice(1, -1).replace(/\\(\(|\))/g, "$1")).join(" ") + "\n";
-        }
-      } catch(e) {
-        text += `[zlib error: ${e.message}] `;
-      }
-    }
+    const text = extractComparableSalesReportText(report.buffer);
 
     const compSales = {
       comps: [],

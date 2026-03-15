@@ -1,4 +1,72 @@
 import { acceptDisclaimer, scrapePropertyValues, scrapeComparableSales, scrapeTaxBill } from '../../../scraper/scrape.mjs';
+import { enrichPropertyRecord } from '../../lib/enrichment-service.js';
+import {
+  deriveAddressSearchQueries,
+  getAddressKey,
+  isLikelySedgwickCoord,
+  normalizeWhitespace,
+  scoreGeocodeCandidate
+} from './address-utils.js';
+
+const GEOCODE_CONFIDENCE_THRESHOLD = 70;
+
+function toNumber(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function pickBestGeocodeCandidate(candidates) {
+  if (!Array.isArray(candidates) || candidates.length === 0) return null;
+  const sorted = [...candidates].sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
+  return sorted[0] || null;
+}
+
+async function readCachedGeocode(env, normalizedQuery) {
+  if (!normalizedQuery) return null;
+  try {
+    const row = await env.DB
+      .prepare('SELECT lat, lng, source, confidence, candidate_address FROM geocode_cache WHERE query_normalized = ?')
+      .bind(normalizedQuery)
+      .first();
+    if (!row) return null;
+
+    const lat = toNumber(row.lat);
+    const lng = toNumber(row.lng);
+    const confidence = toNumber(row.confidence) || 0;
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+    return {
+      lat,
+      lng,
+      source: row.source || 'cache',
+      confidence,
+      candidateAddress: row.candidate_address || null
+    };
+  } catch (_error) {
+    // Table might not exist yet in older deployments.
+    return null;
+  }
+}
+
+async function writeCachedGeocode(env, normalizedQuery, candidate) {
+  if (!normalizedQuery || !candidate) return;
+  try {
+    await env.DB
+      .prepare('INSERT INTO geocode_cache (query_normalized, lat, lng, source, confidence, candidate_address, updated_at) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(query_normalized) DO UPDATE SET lat = excluded.lat, lng = excluded.lng, source = excluded.source, confidence = excluded.confidence, candidate_address = excluded.candidate_address, updated_at = CURRENT_TIMESTAMP')
+      .bind(
+        normalizedQuery,
+        candidate.lat,
+        candidate.lng,
+        candidate.source || 'unknown',
+        candidate.confidence || 0,
+        candidate.candidateAddress || null
+      )
+      .run();
+  } catch (_error) {
+    // Non-fatal if cache table is missing.
+  }
+}
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -55,17 +123,54 @@ export async function onRequest(context) {
       
       // Check if we already have coordinates in DB so we don't overwrite manual/fallback ones
       let existingCoords = null;
+      let geocode = null;
       try {
         const existing = await env.DB.prepare('SELECT data FROM properties WHERE pin = ?').bind(pin).first();
         if (existing && existing.data) {
           const parsed = JSON.parse(existing.data);
-          if (parsed.coordinates) existingCoords = parsed.coordinates;
+          if (
+            parsed.coordinates &&
+            isLikelySedgwickCoord(parsed.coordinates.lat, parsed.coordinates.lng) &&
+            ((typeof parsed.geocode?.confidence === 'number' && parsed.geocode.confidence >= GEOCODE_CONFIDENCE_THRESHOLD) ||
+              typeof parsed.geocode?.confidence !== 'number')
+          ) {
+            existingCoords = parsed.coordinates;
+            geocode = {
+              status: 'reused-existing',
+              source: parsed.geocode?.source || 'existing',
+              confidence: typeof parsed.geocode?.confidence === 'number' ? parsed.geocode.confidence : GEOCODE_CONFIDENCE_THRESHOLD,
+              normalizedQuery: getAddressKey(address),
+              candidateAddress: parsed.geocode?.candidateAddress || normalizeWhitespace(address),
+              evaluatedAt: new Date().toISOString()
+            };
+          }
         }
       } catch (e) {
         console.warn('Failed to check existing coords', e);
       }
 
       let coordinates = existingCoords;
+      const normalizedQuery = getAddressKey(address);
+
+      // Cache lookup first for deterministic geocoding when possible.
+      if (!coordinates) {
+        const cached = await readCachedGeocode(env, normalizedQuery);
+        if (
+          cached &&
+          cached.confidence >= GEOCODE_CONFIDENCE_THRESHOLD &&
+          isLikelySedgwickCoord(cached.lat, cached.lng)
+        ) {
+          coordinates = { lat: cached.lat, lng: cached.lng };
+          geocode = {
+            status: 'resolved',
+            source: `cache:${cached.source}`,
+            confidence: cached.confidence,
+            normalizedQuery,
+            candidateAddress: cached.candidateAddress || normalizeWhitespace(address),
+            evaluatedAt: new Date().toISOString()
+          };
+        }
+      }
 
       if (!coordinates) {
         try {
@@ -74,8 +179,50 @@ export async function onRequest(context) {
           if (geoRes.ok) {
             const geoData = await geoRes.json();
             if (geoData.result && geoData.result.addressMatches && geoData.result.addressMatches.length > 0) {
-              const coords = geoData.result.addressMatches[0].coordinates;
-              coordinates = { lat: coords.y, lng: coords.x };
+              const censusCandidates = geoData.result.addressMatches
+                .map((match) => {
+                  const lat = toNumber(match?.coordinates?.y);
+                  const lng = toNumber(match?.coordinates?.x);
+                  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+                  const candidateAddress = normalizeWhitespace(match?.matchedAddress || '');
+                  const confidence = scoreGeocodeCandidate(
+                    address,
+                    candidateAddress || address,
+                    lat,
+                    lng,
+                    'census',
+                    {
+                      county: match?.addressComponents?.county || '',
+                      state: match?.addressComponents?.state || ''
+                    }
+                  );
+                  return {
+                    source: 'census',
+                    lat,
+                    lng,
+                    candidateAddress,
+                    confidence
+                  };
+                })
+                .filter(Boolean);
+
+              const bestCensus = pickBestGeocodeCandidate(censusCandidates);
+              if (
+                bestCensus &&
+                bestCensus.confidence >= GEOCODE_CONFIDENCE_THRESHOLD &&
+                isLikelySedgwickCoord(bestCensus.lat, bestCensus.lng)
+              ) {
+                coordinates = { lat: bestCensus.lat, lng: bestCensus.lng };
+                geocode = {
+                  status: 'resolved',
+                  source: bestCensus.source,
+                  confidence: bestCensus.confidence,
+                  normalizedQuery,
+                  candidateAddress: bestCensus.candidateAddress,
+                  evaluatedAt: new Date().toISOString()
+                };
+                await writeCachedGeocode(env, normalizedQuery, bestCensus);
+              }
             }
           }
         } catch (e) {
@@ -86,49 +233,75 @@ export async function onRequest(context) {
       // Fallback to OpenStreetMap if Census fails
       if (!coordinates) {
         try {
-          // Strip city name from the main address string but keep it for the query
-          const parts = address.split(' ');
-          let searchAddress = address;
-          let city = '';
-          if (parts.length > 2 && ['MULVANE', 'WICHITA', 'DERBY', 'HAYSVILLE', 'GODDARD', 'MAIZE', 'ANDALE', 'CHENEY', 'CLEARWATER', 'COLWICH', 'GARDEN', 'PLAIN', 'MOUNT', 'HOPE', 'PARK', 'VALLEY', 'CENTER', 'BEL', 'AIRE'].includes(parts[parts.length - 1].toUpperCase())) {
-            city = parts[parts.length - 1];
-            searchAddress = parts.slice(0, -1).join(' ');
-          }
-
-          const citySuffix = city ? `, ${city}, Sedgwick County, KS` : `, Sedgwick County, KS`;
-          let osmUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchAddress + citySuffix)}`;
-          let osmRes = await fetch(osmUrl, {
-            headers: { 'User-Agent': 'SedgwickCountyTaxScraper/1.0' }
-          });
-          
-          let osmData = [];
-          if (osmRes.ok) {
-            const rawData = await osmRes.json();
-            // Force filter to Kansas to prevent OSM returning weird matches from other states
-            osmData = rawData.filter(d => d.display_name && d.display_name.includes('Kansas'));
-          }
-
-          // Secondary Fallback: Strip house number and search just the street and city
-          if ((!osmData || osmData.length === 0) && parts.length > 2) {
-            // Remove the first part (the house number)
-            const streetOnlyParts = searchAddress.split(' ').slice(1);
-            const streetOnly = streetOnlyParts.join(' ');
-            osmUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(streetOnly + citySuffix)}`;
-            osmRes = await fetch(osmUrl, {
+          const osmCandidates = [];
+          const searchQueries = deriveAddressSearchQueries(address);
+          for (const query of searchQueries) {
+            const osmUrl = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=8&q=${encodeURIComponent(`${query}, Sedgwick County, KS`)}`;
+            const osmRes = await fetch(osmUrl, {
               headers: { 'User-Agent': 'SedgwickCountyTaxScraper/1.0' }
             });
-            if (osmRes.ok) {
-              const rawData = await osmRes.json();
-              osmData = rawData.filter(d => d.display_name && d.display_name.includes('Kansas'));
+            if (!osmRes.ok) continue;
+
+            const rawData = await osmRes.json();
+            for (const row of rawData || []) {
+              const lat = toNumber(row?.lat);
+              const lng = toNumber(row?.lon);
+              if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+
+              const candidateAddress = normalizeWhitespace(row?.display_name || '');
+              const confidence = scoreGeocodeCandidate(
+                address,
+                candidateAddress || query,
+                lat,
+                lng,
+                'osm',
+                {
+                  county: row?.address?.county || '',
+                  state: row?.address?.state || ''
+                }
+              );
+
+              osmCandidates.push({
+                source: 'osm',
+                lat,
+                lng,
+                candidateAddress,
+                confidence
+              });
             }
           }
 
-          if (osmData && osmData.length > 0) {
-            coordinates = { lat: parseFloat(osmData[0].lat), lng: parseFloat(osmData[0].lon) };
+          const bestOsm = pickBestGeocodeCandidate(osmCandidates);
+          if (
+            bestOsm &&
+            bestOsm.confidence >= GEOCODE_CONFIDENCE_THRESHOLD &&
+            isLikelySedgwickCoord(bestOsm.lat, bestOsm.lng)
+          ) {
+            coordinates = { lat: bestOsm.lat, lng: bestOsm.lng };
+            geocode = {
+              status: 'resolved',
+              source: bestOsm.source,
+              confidence: bestOsm.confidence,
+              normalizedQuery,
+              candidateAddress: bestOsm.candidateAddress,
+              evaluatedAt: new Date().toISOString()
+            };
+            await writeCachedGeocode(env, normalizedQuery, bestOsm);
           }
         } catch (e) {
           console.warn('OSM Geocoding fallback failed for', address, e);
         }
+      }
+
+      if (!coordinates) {
+        geocode = {
+          status: 'unresolved',
+          source: 'none',
+          confidence: 0,
+          normalizedQuery,
+          candidateAddress: null,
+          evaluatedAt: new Date().toISOString()
+        };
       }
 
       const property = {
@@ -139,7 +312,8 @@ export async function onRequest(context) {
         assessments: values.assessments,
         taxBill,
         comparableSales,
-        coordinates
+        coordinates,
+        geocode
       };
       
       // Save to D1
@@ -147,6 +321,9 @@ export async function onRequest(context) {
         await env.DB.prepare('INSERT OR REPLACE INTO properties (pin, address, owner, data, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)')
           .bind(property.pin, property.address, property.owner, JSON.stringify(property))
           .run();
+        context.waitUntil(enrichPropertyRecord(env, property, { force: true }).catch((error) => {
+          console.warn(`Async enrichment failed for ${property.pin}:`, error);
+        }));
       } catch (saveError) {
         console.error('Error saving to D1:', saveError);
       }

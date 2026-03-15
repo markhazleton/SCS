@@ -1,4 +1,3 @@
-import { scrapeSearchResults } from '../../scraper/scrape.mjs';
-export async function onRequest(context) {
+export async function onRequest(_context) {
   return new Response("OK");
 }

@@ -11,7 +11,7 @@ try {
       console.log('Shallow repository detected. Fetching full history...');
       execSync('git fetch --unshallow', { stdio: 'inherit' });
     }
-  } catch (e) {
+  } catch (_e) {
     console.log('Note: Could not check or fetch shallow history. Proceeding with available commits.');
   }
 

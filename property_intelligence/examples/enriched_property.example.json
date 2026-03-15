@@ -1,0 +1,17 @@
+[
+  {
+    "parcel_id": "123456789",
+    "address": "123 N Main St Wichita KS",
+    "year_built": 1985,
+    "square_footage": 1820,
+    "lot_size": 0.24,
+    "last_sale_date": "2022-05-10",
+    "last_sale_price": 245000,
+    "median_income": 64000,
+    "median_home_value": 220000,
+    "school_district": "USD 259",
+    "flood_zone": "X",
+    "crime_rate": 3.1,
+    "investment_score": 71.8
+  }
+]

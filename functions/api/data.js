@@ -1,27 +1,16 @@
+import { listPropertiesWithEnrichment } from '../lib/property-response.js';
+
 export async function onRequest(context) {
   const { env } = context;
 
   try {
-    const { results } = await env.DB.prepare('SELECT data FROM properties').all();
-    
-    if (!results || results.length === 0) {
+    const properties = await listPropertiesWithEnrichment(env);
+
+    if (!properties || properties.length === 0) {
       return new Response(JSON.stringify({ properties: [], totalProperties: 0 }), { 
         headers: { 'Content-Type': 'application/json' } 
       });
     }
-
-    let properties = results.map(row => JSON.parse(row.data));
-
-    // ALWAYS REDACT on this public endpoint
-    properties = properties.map(p => ({
-      ...p,
-      address: 'Redacted',
-      owner: 'Redacted',
-      comparableSales: p.comparableSales ? {
-        ...p.comparableSales,
-        comps: (p.comparableSales.comps || []).map(c => ({...c, address: 'Redacted'}))
-      } : null
-    }));
 
     const data = {
       properties,

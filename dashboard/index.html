@@ -3,12 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="build-revision" content="__BUILD_REVISION__" />
+    <meta name="build-date" content="__BUILD_DATE__" />
     <meta
       name="description"
       content="Sedgwick County Squeeze — property tax appraisal dashboard for Cedar Brook neighborhood in Mulvane, KS. Track year-over-year appraisal changes."
     />
     <title>Sedgwick County Squeeze | Tax Appraisal Dashboard</title>
-    <link rel="icon" type="image/png" href="/logo-icon.png" />
+    <link rel="icon" type="image/png" href="/logo-icon.png?v=__BUILD_REVISION__" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -18,14 +20,14 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/style.css?v=__BUILD_REVISION__" />
   </head>
   <body>
     <header class="site-header">
       <div class="header-content">
         <div class="header-left">
           <div class="header-title-wrapper" style="display: flex; align-items: center; margin-bottom: 0.25rem;">
-            <img src="/logo-icon.png" alt="Squeeze Logo" class="site-logo" />
+            <img src="/logo-icon.png?v=__BUILD_REVISION__" alt="Squeeze Logo" class="site-logo" />
             <h1 class="newspaper-title">The Sedgwick County <span class="accent">Squeeze</span></h1>
           </div>
           <div class="newspaper-edition">
@@ -35,6 +37,10 @@
           </div>
           <p class="subtitle" style="margin-top: 0; margin-bottom: 1rem;">Search properties, track appraisal histories, and understand your taxes.</p>
           <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <a href="/admin/properties.html" class="btn btn-secondary" style="display: inline-flex; align-items: center; gap: 0.5rem; text-decoration: none;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1"></rect><path d="M3 10h18"></path><path d="M8 4v16"></path></svg>
+              Browse Data
+            </a>
             <button id="headerHelpBtn" class="btn btn-secondary" style="display: inline-flex; align-items: center; gap: 0.5rem;">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
               Help & Appeal Guide
@@ -121,6 +127,10 @@
         <p class="chart-subtitle" style="margin-bottom: 1rem;">Enter a Sedgwick County address to fetch the latest appraisal data.</p>
         <div class="ad-hoc-search" style="justify-content: center; width: 100%; max-width: 600px; margin: 0 auto; position: relative;">
           <input type="text" id="adHocAddress" placeholder="e.g. 525 N Main or PIN 99696" class="search-input" style="flex: 1;" />
+          <select id="adHocMode" class="search-mode-select" aria-label="Search mode">
+            <option value="exact" selected>Exact Home</option>
+            <option value="neighborhood">Nearby (3 Blocks)</option>
+          </select>
           <button id="adHocBtn" class="btn">Find</button>
           
           <div id="scrapeProgressContainer" class="scrape-progress-container glass" style="display: none; position: absolute; top: 100%; left: 0; right: 0; margin-top: 1rem; padding: 1.5rem; text-align: left;">
@@ -160,7 +170,7 @@
 
         <div style="font-size: var(--text-xs); color: var(--text-muted); margin-top: 0.75rem; max-width: 600px; margin-left: auto; margin-right: auto; text-align: left; line-height: 1.5;">
           <strong>Supported formats:</strong> Address (<em>525 N Main</em>), PIN (<em>99696</em>), AIN (<em>124170440900100</em>), or GeoCode (<em>A 01234</em>).<br/>
-          <span style="opacity: 0.8;">* Address ranges (e.g. 500-600 N Main) are not currently supported by this tool.</span>
+          <span style="opacity: 0.8;">* Exact mode requires a single address. Nearby mode automatically searches ~3 blocks around your anchor home.</span>
           <div style="margin-top: 0.5rem; display: flex; gap: 1rem;">
             <a href="javascript:void(0)" id="searchHelpLink" class="county-link" style="color: var(--accent-rose);">📖 Help & Appeal Guide</a>
             <a href="https://gismaps.sedgwickcounty.org/mlr/" target="_blank" rel="noopener" class="county-link">🗺️ Find your GeoCode (GIS)</a>
@@ -343,6 +353,15 @@
           <div id="neighborhoodMap" style="height: 400px; width: 100%; border-radius: 8px; border: 1px solid var(--glass-border); z-index: 1;"></div>
         </div>
 
+        <div id="neighborSearchSection" class="comp-sales-section" style="margin-top: 2rem; display: none;">
+          <h3>Nearby Homes (3 Blocks)</h3>
+          <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.75rem;">
+            <button id="findNeighborsBtn" class="btn btn-secondary">Find Nearby Homes</button>
+            <span id="neighborStatus" style="font-size: 0.85rem; color: var(--text-muted);"></span>
+          </div>
+          <div id="neighborResults" class="modal-table-wrapper" style="display: none;"></div>
+        </div>
+
         <div class="print-tips" style="display: none; padding: 2rem; border-radius: 8px; border: 1px solid var(--glass-border); margin-top: 2rem; background: var(--glass-bg);">
           <h3 style="color: var(--accent-rose); margin-bottom: 1rem;">Tips for Contesting Your Appraisal</h3>
           <ul style="margin-left: 1.5rem; color: var(--text-secondary); line-height: 1.8;">
@@ -425,6 +444,7 @@
           >Sedgwick County Property Taxes</a
         >
       </p>
+        <p class="build-meta">Build __BUILD_REVISION__ • __BUILD_DATE__</p>
     </footer>
 
     <!-- Help Modal -->
@@ -492,6 +512,6 @@
       </div>
     </div>
 
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/main.js?v=__BUILD_REVISION__"></script>
   </body>
 </html>
