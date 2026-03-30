@@ -1,9 +1,25 @@
-import { listPropertiesWithEnrichment } from '../lib/property-response.js';
+import { getPropertyWithEnrichmentByPin, listPropertiesWithEnrichment } from '../lib/property-response.js';
 
 export async function onRequest(context) {
-  const { env } = context;
+  const { env, request } = context;
+  const url = new URL(request.url);
 
   try {
+    const pin = url.searchParams.get('pin');
+    if (pin) {
+      const property = await getPropertyWithEnrichmentByPin(env, pin);
+      if (!property) {
+        return new Response(JSON.stringify({ error: 'Property not found', property: null }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      return new Response(JSON.stringify({ property }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
     const properties = await listPropertiesWithEnrichment(env);
 
     if (!properties || properties.length === 0) {

@@ -7,6 +7,7 @@ function stripMergedEnrichment(property) {
 
   const baseProperty = { ...property };
   delete baseProperty.enrichment;
+  delete baseProperty.streetAppreciation;
   return baseProperty;
 }
 

@@ -33,6 +33,13 @@ function formatPercent(value) {
   return `${numeric.toFixed(2)}%`;
 }
 
+function formatSignedPercent(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return '—';
+  const prefix = numeric > 0 ? '+' : '';
+  return `${prefix}${numeric.toFixed(2)}%`;
+}
+
 function formatDate(value) {
   if (!value) return '—';
   const parsed = new Date(value);
@@ -76,12 +83,18 @@ function renderSummary(property) {
   const compCount = property.comparableSales?.comps?.length || 0;
   const sources = property.enrichment?.status?.sources || {};
   const healthySources = Object.values(sources).filter((item) => item && item.ok).length;
+  const activeStreetSource = getActiveStreetSource(property.streetAppreciation);
+  const streetPropertyCount = activeStreetSource?.source?.propertyCount;
+  const streetAverageIncrease = activeStreetSource?.source?.averagePercentIncrease;
+  const streetAverageLabel = activeStreetSource?.source?.label ? `Street 5Y ${activeStreetSource.source.label} Avg` : 'Street 5Y Avg';
 
   const cards = [
     { label: 'PIN', value: property.pin || '—' },
     { label: 'Latest Appraisal', value: formatCurrency(latestAppraisal?.total) },
     { label: 'Current Tax Bill', value: formatCurrency(taxAmount) },
     { label: 'Comparable Sales', value: String(compCount) },
+    { label: 'Homes On Street', value: Number.isFinite(Number(streetPropertyCount)) ? String(streetPropertyCount) : '—' },
+    { label: streetAverageLabel, value: formatSignedPercent(streetAverageIncrease) },
     { label: 'Healthy Enrichment Sources', value: String(healthySources) },
     { label: 'Last Enriched', value: formatDate(property.enrichment?.status?.lastEnrichedAt) },
   ];
@@ -172,6 +185,289 @@ function renderComparableSales(property) {
   `;
 }
 
+function getActiveStreetSource(streetAppreciation) {
+  if (!streetAppreciation?.sources) return null;
+
+  const availableSourceKeys = streetAppreciation.availableSources?.length
+    ? streetAppreciation.availableSources
+    : Object.keys(streetAppreciation.sources).filter((key) => streetAppreciation.sources[key]);
+
+  const selected = streetAppreciation.selectedSource;
+  if (selected && streetAppreciation.sources[selected]) {
+    return { key: selected, source: streetAppreciation.sources[selected], availableSourceKeys };
+  }
+
+  const defaultKey = streetAppreciation.defaultSource;
+  if (defaultKey && streetAppreciation.sources[defaultKey]) {
+    return { key: defaultKey, source: streetAppreciation.sources[defaultKey], availableSourceKeys };
+  }
+
+  const fallbackKey = availableSourceKeys[0];
+  if (!fallbackKey || !streetAppreciation.sources[fallbackKey]) return null;
+  return { key: fallbackKey, source: streetAppreciation.sources[fallbackKey], availableSourceKeys };
+}
+
+function getStreetSourceStats(source) {
+  const homesWithValues = (source?.homes || [])
+    .filter((home) => Number.isFinite(Number(home.percentIncrease)));
+
+  if (homesWithValues.length === 0) {
+    return {
+      min: null,
+      max: null,
+      mean: null,
+      mode: null,
+      lowestHome: null,
+      highestHome: null,
+    };
+  }
+
+  const percentValues = homesWithValues.map((home) => Number(home.percentIncrease));
+  const min = Math.min(...percentValues);
+  const max = Math.max(...percentValues);
+  const mean = percentValues.reduce((sum, value) => sum + value, 0) / percentValues.length;
+
+  const counts = new Map();
+  for (const value of percentValues) {
+    const key = value.toFixed(2);
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+
+  let mode = null;
+  let highestCount = 1;
+  for (const [key, count] of counts.entries()) {
+    if (count > highestCount) {
+      highestCount = count;
+      mode = Number(key);
+    }
+  }
+
+  const sortedHomes = [...homesWithValues].sort((left, right) => Number(left.percentIncrease) - Number(right.percentIncrease));
+
+  return {
+    min,
+    max,
+    mean,
+    mode,
+    lowestHome: sortedHomes[0] || null,
+    highestHome: sortedHomes[sortedHomes.length - 1] || null,
+  };
+}
+
+function renderStreetHomeSummaryCard(label, home) {
+  if (!home) {
+    return `
+      <div class="street-comparison-stat street-comparison-stat-wide">
+        <span class="street-comparison-stat-label">${escapeHTML(label)}</span>
+        <span class="street-comparison-stat-value">—</span>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="street-comparison-stat street-comparison-stat-wide">
+      <span class="street-comparison-stat-label">${escapeHTML(label)}</span>
+      <span class="street-comparison-stat-value">${escapeHTML(cleanAddress(home.address) || '—')}</span>
+      <div class="detail-table-subtext">PIN ${escapeHTML(home.pin || '—')} • ${escapeHTML(formatSignedPercent(home.percentIncrease))}</div>
+    </div>
+  `;
+}
+
+function renderStreetPeriodSection(container, source, streetLabel, periodLabel) {
+  if (!container) return;
+  if (!source) {
+    container.innerHTML = `<p class="detail-empty">No same-street ${escapeHTML(periodLabel)} appraisal comparison data is available for this property.</p>`;
+    return;
+  }
+
+  const stats = getStreetSourceStats(source);
+  container.innerHTML = `
+    <div class="street-comparison-toolbar">
+      <div>
+        <div><strong>Street:</strong> ${escapeHTML(streetLabel || '—')}</div>
+        <div class="street-comparison-description">${escapeHTML(periodLabel)} appraisal change for homes on the same street.</div>
+      </div>
+    </div>
+    <div class="street-comparison-meta">
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Homes Found</span>
+        <span class="street-comparison-stat-value">${escapeHTML(String(source.propertyCount || 0))}</span>
+      </div>
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Homes With ${escapeHTML(periodLabel)} History</span>
+        <span class="street-comparison-stat-value">${escapeHTML(String(source.homesWithHistory || 0))}</span>
+      </div>
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Min ${escapeHTML(periodLabel)} Change</span>
+        <span class="street-comparison-stat-value">${escapeHTML(formatSignedPercent(stats.min))}</span>
+      </div>
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Mean ${escapeHTML(periodLabel)} Change</span>
+        <span class="street-comparison-stat-value">${escapeHTML(formatSignedPercent(stats.mean))}</span>
+      </div>
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Max ${escapeHTML(periodLabel)} Change</span>
+        <span class="street-comparison-stat-value">${escapeHTML(formatSignedPercent(stats.max))}</span>
+      </div>
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Mode ${escapeHTML(periodLabel)} Change</span>
+        <span class="street-comparison-stat-value">${escapeHTML(stats.mode === null ? 'No repeat' : formatSignedPercent(stats.mode))}</span>
+      </div>
+      ${renderStreetHomeSummaryCard(`Lowest ${periodLabel} Increase Home`, stats.lowestHome)}
+      ${renderStreetHomeSummaryCard(`Highest ${periodLabel} Increase Home`, stats.highestHome)}
+    </div>
+    <div class="detail-table-wrap">
+      <table class="detail-table">
+        <thead>
+          <tr>
+            <th>Address</th>
+            <th>PIN</th>
+            <th>${escapeHTML(source.latestColumnLabel)}</th>
+            <th>${escapeHTML(source.baselineColumnLabel)}</th>
+            <th>${escapeHTML(periodLabel)} Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${source.homes.map((home) => `
+            <tr class="${home.isSubject ? 'detail-table-row-subject' : ''}">
+              <td>
+                ${escapeHTML(cleanAddress(home.address) || '—')}
+                ${home.isSubject ? '<span class="detail-row-tag">Subject</span>' : ''}
+              </td>
+              <td>${escapeHTML(home.pin || '—')}</td>
+              <td>
+                ${escapeHTML(formatCurrency(home.latestValue))}
+                <div class="detail-table-subtext">${escapeHTML(home.latestPeriodLabel || source.periodLabel)}</div>
+              </td>
+              <td>
+                ${escapeHTML(formatCurrency(home.baselineValue))}
+                <div class="detail-table-subtext">${escapeHTML(home.baselinePeriodLabel || source.periodLabel)}</div>
+              </td>
+              <td class="${Number.isFinite(Number(home.percentIncrease)) ? (Number(home.percentIncrease) >= 0 ? 'detail-positive' : 'detail-negative') : ''}">${escapeHTML(formatSignedPercent(home.percentIncrease))}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function renderStreetAppreciation(property) {
+  const container = document.getElementById('streetAppreciationFields');
+  if (!container) return;
+
+  const streetAppreciation = property.streetAppreciation;
+  const activeSource = getActiveStreetSource(streetAppreciation);
+  if (!activeSource?.source) {
+    container.innerHTML = '<p class="detail-empty">No same-street 5-year comparison data is available for this property.</p>';
+    return;
+  }
+
+  const { key, source, availableSourceKeys } = activeSource;
+  const stats = getStreetSourceStats(source);
+  const toggleHtml = availableSourceKeys.length > 1
+    ? `
+      <div class="street-source-toggle-group" role="tablist" aria-label="Street comparison source">
+        ${availableSourceKeys.map((sourceKey) => {
+          const toggleSource = streetAppreciation.sources[sourceKey];
+          if (!toggleSource) return '';
+          return `
+            <button type="button" class="street-source-toggle ${sourceKey === key ? 'is-active' : ''}" data-street-source="${sourceKey}">
+              ${escapeHTML(toggleSource.label)}
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `
+    : '';
+
+  container.innerHTML = `
+    <div class="street-comparison-toolbar">
+      <div>
+        <div><strong>Street:</strong> ${escapeHTML(streetAppreciation.streetLabel || '—')}</div>
+        <div class="street-comparison-description">5-year ${escapeHTML(source.label.toLowerCase())} change for homes on the same street.</div>
+      </div>
+      ${toggleHtml}
+    </div>
+    <div class="street-comparison-meta">
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Homes Found</span>
+        <span class="street-comparison-stat-value">${escapeHTML(String(source.propertyCount || 0))}</span>
+      </div>
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Homes With 5Y History</span>
+        <span class="street-comparison-stat-value">${escapeHTML(String(source.homesWithFiveYearHistory || 0))}</span>
+      </div>
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Min 5Y Change</span>
+        <span class="street-comparison-stat-value">${escapeHTML(formatSignedPercent(stats.min))}</span>
+      </div>
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Mean 5Y Change</span>
+        <span class="street-comparison-stat-value">${escapeHTML(formatSignedPercent(stats.mean))}</span>
+      </div>
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Max 5Y Change</span>
+        <span class="street-comparison-stat-value">${escapeHTML(formatSignedPercent(stats.max))}</span>
+      </div>
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Mode 5Y Change</span>
+        <span class="street-comparison-stat-value">${escapeHTML(stats.mode === null ? 'No repeat' : formatSignedPercent(stats.mode))}</span>
+      </div>
+      ${renderStreetHomeSummaryCard('Lowest 5Y Increase Home', stats.lowestHome)}
+      ${renderStreetHomeSummaryCard('Highest 5Y Increase Home', stats.highestHome)}
+    </div>
+    <div class="detail-table-wrap">
+      <table class="detail-table">
+        <thead>
+          <tr>
+            <th>Address</th>
+            <th>PIN</th>
+            <th>${escapeHTML(source.latestColumnLabel)}</th>
+            <th>${escapeHTML(source.baselineColumnLabel)}</th>
+            <th>5Y Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${source.homes.map((home) => `
+            <tr class="${home.isSubject ? 'detail-table-row-subject' : ''}">
+              <td>
+                ${escapeHTML(cleanAddress(home.address) || '—')}
+                ${home.isSubject ? '<span class="detail-row-tag">Subject</span>' : ''}
+              </td>
+              <td>${escapeHTML(home.pin || '—')}</td>
+              <td>
+                ${escapeHTML(formatCurrency(home.latestValue))}
+                <div class="detail-table-subtext">${escapeHTML(home.latestPeriodLabel || source.periodLabel)}</div>
+              </td>
+              <td>
+                ${escapeHTML(formatCurrency(home.baselineValue))}
+                <div class="detail-table-subtext">${escapeHTML(home.baselinePeriodLabel || source.periodLabel)}</div>
+              </td>
+              <td class="${Number.isFinite(Number(home.percentIncrease)) ? (Number(home.percentIncrease) >= 0 ? 'detail-positive' : 'detail-negative') : ''}">${escapeHTML(formatSignedPercent(home.percentIncrease))}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  container.querySelectorAll('[data-street-source]').forEach((button) => {
+    button.addEventListener('click', () => {
+      property.streetAppreciation.selectedSource = button.getAttribute('data-street-source');
+      renderSummary(property);
+      renderStreetAppreciation(property);
+    });
+  });
+
+  renderStreetPeriodSection(
+    document.getElementById('streetAppreciationFieldsAll'),
+    property.streetAppreciation?.appraisalPeriods?.all,
+    property.streetAppreciation?.streetLabel,
+    'All Available'
+  );
+}
+
 function renderJson(elementId, payload, emptyText) {
   const element = document.getElementById(elementId);
   if (!element) return;
@@ -250,6 +546,7 @@ async function loadPropertyDetails() {
     document.getElementById('detailSubtitle').textContent = `PIN ${property.pin} • Owner ${property.owner || 'Unknown'} • All joined enrichment data available in D1.`;
     document.getElementById('detailCountyLink').href = `https://ssc.sedgwickcounty.org/propertytax/realpropertyvalues.aspx?pin=${encodeURIComponent(property.pin)}`;
     document.getElementById('detailPdfLink').href = `/api/scrape/report?pin=${encodeURIComponent(property.pin)}`;
+    document.getElementById('detailAppealLink').href = `/admin/property-details-appeal.html?pin=${encodeURIComponent(property.pin)}`;
     if (statusEl) statusEl.textContent = `Loaded ${property.pin}`;
 
     renderSummary(property);
@@ -330,6 +627,7 @@ async function loadPropertyDetails() {
       { label: 'Source Updated', value: property.enrichment?.wichita?.sourceUpdatedAt, type: 'date' },
     ]);
     renderAppraisalHistory(property);
+    renderStreetAppreciation(property);
     renderComparableSales(property);
     renderStatusFields(property.enrichment?.status);
     renderJson('parcelRaw', property.enrichment?.parcel?.raw, 'No parcel raw payload.');

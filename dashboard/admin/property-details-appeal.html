@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="build-revision" content="__BUILD_REVISION__" />
+    <meta name="build-date" content="__BUILD_DATE__" />
+    <title>Sedgwick County Squeeze | Property Appeal Packet</title>
+    <link rel="icon" type="image/png" href="/logo-icon.png?v=__BUILD_REVISION__" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/style.css?v=__BUILD_REVISION__" />
+  </head>
+  <body>
+    <div id="protectedContent">
+      <header class="site-header">
+        <div class="header-content">
+          <div class="header-left">
+            <div class="header-title-wrapper" style="display: flex; align-items: center; margin-bottom: 0.25rem;">
+              <img src="/logo-icon.png?v=__BUILD_REVISION__" alt="Squeeze Logo" class="site-logo" />
+              <h1 style="margin-bottom: 0;">Appeal <span class="accent">Packet</span></h1>
+            </div>
+            <p class="subtitle" style="margin-top: 0;">Property Evidence Builder for Sedgwick County Hearings</p>
+          </div>
+          <div class="header-right">
+            <nav class="nav-links" style="display: flex; gap: 1.5rem; align-items: center;">
+              <a href="/" class="nav-link" style="opacity: 0.6; margin-right: 1rem;">&larr; Public Site</a>
+              <a href="/admin/" class="nav-link">Overview</a>
+              <a href="/admin/properties.html" class="nav-link" style="color: var(--accent-teal); font-weight: bold;">Properties</a>
+              <a href="/admin/database.html" class="nav-link">Database</a>
+              <a href="/admin/logs.html" class="nav-link">Logs</a>
+            </nav>
+          </div>
+        </div>
+      </header>
+
+      <main>
+        <section class="detail-shell">
+          <div class="detail-toolbar">
+            <a id="appealBackLink" href="/admin/property-details.html" class="btn btn-secondary">&larr; Back to Property Details</a>
+            <div id="appealStatus" class="detail-status">Loading appeal packet...</div>
+          </div>
+
+          <section class="detail-hero glass">
+            <div>
+              <p class="detail-eyebrow">Appeal Evidence Packet</p>
+              <h2 id="appealTitle">Loading...</h2>
+              <p id="appealSubtitle" class="detail-subtitle">Preparing an appraisal appeal summary from county and street evidence.</p>
+            </div>
+            <div class="detail-hero-actions">
+              <a id="appealCountyLink" href="#" target="_blank" rel="noopener" class="btn btn-secondary">County Report</a>
+              <a id="appealPdfLink" href="#" target="_blank" rel="noopener" class="btn btn-secondary">Comparable PDF</a>
+              <a id="appealDetailLink" href="#" class="btn btn-secondary">Full Property Details</a>
+              <button type="button" onclick="window.print()" class="btn btn-secondary">Print Packet</button>
+            </div>
+          </section>
+
+          <section id="appealSummaryGrid" class="detail-summary-grid"></section>
+
+          <section class="detail-grid-two">
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Subject Property Snapshot</h3>
+                <span class="detail-chip">facts to verify</span>
+              </div>
+              <div id="appealSubjectFields"></div>
+            </article>
+
+            <article class="glass detail-card">
+              <div class="detail-card-header">
+                <h3>Appeal Positioning</h3>
+                <span class="detail-chip">how to frame the case</span>
+              </div>
+              <div id="appealPositioning" class="appeal-checklist"></div>
+            </article>
+          </section>
+
+          <section class="detail-grid-two">
+            <article class="glass detail-card detail-card-wide">
+              <div class="detail-card-header">
+                <h3>Street Evidence: 5-Year Appraisal Change</h3>
+                <span class="detail-chip">same-street evidence</span>
+              </div>
+              <div id="appealStreetFiveYear"></div>
+            </article>
+          </section>
+
+          <section class="detail-grid-two">
+            <article class="glass detail-card detail-card-wide">
+              <div class="detail-card-header">
+                <h3>County Comparable Evidence: 5-Year Appraisal Change</h3>
+                <span class="detail-chip">county selected comps</span>
+              </div>
+              <div id="appealComparableFiveYear"></div>
+            </article>
+          </section>
+
+          <section class="detail-grid-two">
+            <article class="glass detail-card detail-card-wide">
+              <div class="detail-card-header">
+                <h3>Street Evidence: All Available Appraisal Change</h3>
+                <span class="detail-chip">same-street evidence</span>
+              </div>
+              <div id="appealStreetAll"></div>
+            </article>
+          </section>
+
+          <section class="detail-grid-two">
+            <article class="glass detail-card detail-card-wide">
+              <div class="detail-card-header">
+                <h3>County Comparable Evidence: All Available Appraisal Change</h3>
+                <span class="detail-chip">county selected comps</span>
+              </div>
+              <div id="appealComparableAll"></div>
+            </article>
+          </section>
+
+          <section class="detail-grid-two">
+            <article class="glass detail-card detail-card-wide">
+              <div class="detail-card-header">
+                <h3>Comparable Resolution Log</h3>
+                <span class="detail-chip">match confidence</span>
+              </div>
+              <div id="appealComparableResolution"></div>
+            </article>
+          </section>
+
+          <section class="detail-grid-two">
+            <article class="glass detail-card detail-card-wide">
+              <div class="detail-card-header">
+                <h3>Appeal Hearing Checklist</h3>
+                <span class="detail-chip">bring this with you</span>
+              </div>
+              <div id="appealChecklist" class="appeal-checklist"></div>
+            </article>
+          </section>
+        </section>
+      </main>
+
+      <footer>
+        <p>
+          Created by <a href="mailto:tyler.miranda@gmail.com">Tyler Miranda</a>
+        </p>
+        <p class="build-meta">Build __BUILD_REVISION__ • __BUILD_DATE__</p>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/property-details-appeal.js?v=__BUILD_REVISION__"></script>
+  </body>
+  </html>

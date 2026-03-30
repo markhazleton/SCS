@@ -14,6 +14,7 @@ let detailMapInstance = null;
 let activePropertyPin = null;
 let activePropertyAddress = '';
 let neighborhoodCandidates = [];
+const propertyDetailRequests = new Map();
 const BUILD_REVISION = __BUILD_REVISION__;
 
 // ---- Utilities ----
@@ -54,6 +55,13 @@ function formatCurrency(val) {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(val);
+}
+
+function formatSignedPercent(value, fractionDigits = 2) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return '—';
+  const prefix = numeric > 0 ? '+' : '';
+  return `${prefix}${numeric.toFixed(fractionDigits)}%`;
 }
 
 function parseChangeNum(changeStr) {
@@ -172,6 +180,191 @@ function upsertPropertyRecord(property) {
 
   const trendPropCount = document.getElementById('trendPropertyCount');
   if (trendPropCount) trendPropCount.textContent = data.totalProperties;
+}
+
+function getPropertyDetailEndpoint() {
+  return window.location.pathname.includes('/admin/') ? '/api/admin/data' : '/api/data';
+}
+
+async function hydratePropertyInsights(pin) {
+  const existing = data?.properties?.find((candidate) => candidate.pin === pin);
+  if (existing?.streetAppreciation?.sources) {
+    return existing;
+  }
+
+  if (propertyDetailRequests.has(pin)) {
+    return propertyDetailRequests.get(pin);
+  }
+
+  const requestPromise = fetch(`${getPropertyDetailEndpoint()}?pin=${encodeURIComponent(pin)}&t=${Date.now()}`)
+    .then(async (response) => {
+      const payload = await response.json();
+      if (!response.ok || payload.error || !payload.property) {
+        throw new Error(payload.error || 'Failed to load full property details.');
+      }
+
+      upsertPropertyRecord(payload.property);
+      return payload.property;
+    })
+    .finally(() => {
+      propertyDetailRequests.delete(pin);
+    });
+
+  propertyDetailRequests.set(pin, requestPromise);
+  return requestPromise;
+}
+
+function getActiveStreetComparisonSource(streetAppreciation) {
+  if (!streetAppreciation?.sources) return null;
+
+  const availableSourceKeys = streetAppreciation.availableSources?.length
+    ? streetAppreciation.availableSources
+    : Object.keys(streetAppreciation.sources).filter((key) => streetAppreciation.sources[key]);
+
+  const selected = streetAppreciation.selectedSource;
+  if (selected && streetAppreciation.sources[selected]) {
+    return { key: selected, source: streetAppreciation.sources[selected], availableSourceKeys };
+  }
+
+  const defaultKey = streetAppreciation.defaultSource;
+  if (defaultKey && streetAppreciation.sources[defaultKey]) {
+    return { key: defaultKey, source: streetAppreciation.sources[defaultKey], availableSourceKeys };
+  }
+
+  const fallbackKey = availableSourceKeys[0];
+  if (!fallbackKey || !streetAppreciation.sources[fallbackKey]) return null;
+  return { key: fallbackKey, source: streetAppreciation.sources[fallbackKey], availableSourceKeys };
+}
+
+function renderStreetComparison(property, prefix) {
+  const container = document.getElementById(`${prefix}StreetComparisonSection`);
+  if (!container) return;
+
+  if (!property.streetAppreciation) {
+    container.style.display = 'block';
+    container.innerHTML = `
+      <h3>Street Comparison</h3>
+      <p class="street-comparison-loading">Loading same-street 5-year comparisons...</p>
+    `;
+
+    hydratePropertyInsights(property.pin)
+      .then(() => {
+        if (activePropertyPin === property.pin) {
+          renderPropertyDetails(property.pin);
+        }
+      })
+      .catch((error) => {
+        if (activePropertyPin !== property.pin) return;
+        container.style.display = 'block';
+        container.innerHTML = `
+          <h3>Street Comparison</h3>
+          <p class="street-comparison-loading">${escapeHTML(error.message || 'Unable to load same-street comparisons.')}</p>
+        `;
+      });
+    return;
+  }
+
+  const activeSource = getActiveStreetComparisonSource(property.streetAppreciation);
+  if (!activeSource?.source) {
+    container.style.display = 'block';
+    container.innerHTML = `
+      <h3>Street Comparison</h3>
+      <p class="street-comparison-loading">No same-street 5-year comparison data is available for this property.</p>
+    `;
+    return;
+  }
+
+  const { key, source, availableSourceKeys } = activeSource;
+  const toggleHtml = availableSourceKeys.length > 1
+    ? `
+      <div class="street-source-toggle-group" role="tablist" aria-label="Street comparison source">
+        ${availableSourceKeys.map((sourceKey) => {
+          const toggleSource = property.streetAppreciation.sources[sourceKey];
+          if (!toggleSource) return '';
+          return `
+            <button type="button" class="street-source-toggle ${sourceKey === key ? 'is-active' : ''}" data-prefix="${prefix}" data-source="${sourceKey}">
+              ${escapeHTML(toggleSource.label)}
+            </button>
+          `;
+        }).join('')}
+      </div>
+    `
+    : '';
+
+  container.style.display = 'block';
+  container.innerHTML = `
+    <div class="street-comparison-toolbar">
+      <div>
+        <h3>Street Comparison</h3>
+        <p class="street-comparison-description">${escapeHTML(property.streetAppreciation.streetLabel || 'Same Street')} 5-year ${escapeHTML(source.label.toLowerCase())} change for homes on the same street.</p>
+      </div>
+      ${toggleHtml}
+    </div>
+    <div class="street-comparison-meta">
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Street</span>
+        <span class="street-comparison-stat-value">${escapeHTML(property.streetAppreciation.streetLabel || '—')}</span>
+      </div>
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Homes Found</span>
+        <span class="street-comparison-stat-value">${escapeHTML(String(source.propertyCount || 0))}</span>
+      </div>
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Homes With 5Y History</span>
+        <span class="street-comparison-stat-value">${escapeHTML(String(source.homesWithFiveYearHistory || 0))}</span>
+      </div>
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Average 5Y Change</span>
+        <span class="street-comparison-stat-value">${escapeHTML(formatSignedPercent(source.averagePercentIncrease))}</span>
+      </div>
+      <div class="street-comparison-stat">
+        <span class="street-comparison-stat-label">Median 5Y Change</span>
+        <span class="street-comparison-stat-value">${escapeHTML(formatSignedPercent(source.medianPercentIncrease))}</span>
+      </div>
+    </div>
+    <div class="modal-table-wrapper">
+      <table class="modal-table">
+        <thead>
+          <tr>
+            <th>Address</th>
+            <th>PIN</th>
+            <th>${escapeHTML(source.latestColumnLabel)}</th>
+            <th>${escapeHTML(source.baselineColumnLabel)}</th>
+            <th>5Y Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${source.homes.map((home) => `
+            <tr class="${home.isSubject ? 'detail-table-row-subject' : ''}">
+              <td>
+                ${escapeHTML(cleanAddress(home.address || '')) || '—'}
+                ${home.isSubject ? '<span class="detail-row-tag">Subject</span>' : ''}
+              </td>
+              <td>${escapeHTML(home.pin || '—')}</td>
+              <td>
+                ${escapeHTML(formatCurrency(home.latestValue))}
+                <div class="detail-table-subtext">${escapeHTML(home.latestPeriodLabel || source.periodLabel)}</div>
+              </td>
+              <td>
+                ${escapeHTML(formatCurrency(home.baselineValue))}
+                <div class="detail-table-subtext">${escapeHTML(home.baselinePeriodLabel || source.periodLabel)}</div>
+              </td>
+              <td class="${Number.isFinite(Number(home.percentIncrease)) ? (Number(home.percentIncrease) >= 0 ? 'detail-positive' : 'detail-negative') : ''}">${escapeHTML(formatSignedPercent(home.percentIncrease))}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  container.querySelectorAll('.street-source-toggle').forEach((button) => {
+    button.addEventListener('click', () => {
+      const selectedProperty = data.properties.find((candidate) => candidate.pin === property.pin);
+      if (!selectedProperty?.streetAppreciation?.sources?.[button.dataset.source]) return;
+      selectedProperty.streetAppreciation.selectedSource = button.dataset.source;
+      renderStreetComparison(selectedProperty, prefix);
+    });
+  });
 }
 
 async function resolvePropertyMatchByAddress(address) {
@@ -1386,6 +1579,8 @@ function renderPropertyDetails(pin) {
         `;
       }).join('');
   }
+
+  renderStreetComparison(property, prefix);
 
   // Comparable Sales section
   const compSection = document.getElementById('compSalesSection');
