@@ -352,6 +352,125 @@ footer {
   font-style: italic;
 }
 
+.appeal-page {
+  --bg-primary: #ffffff;
+  --bg-secondary: #ffffff;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --text-primary: #111111;
+  --text-secondary: #424242;
+  --text-muted: #666666;
+  --border-color: #1f1f1f;
+  --border-light: #d6d6d6;
+  --font-serif: Georgia, serif;
+  --font-mono: "Courier New", Courier, monospace;
+  background: #ffffff;
+}
+
+.appeal-page .site-header {
+  position: static;
+  padding: 1rem var(--gap);
+  border-bottom: 1px solid var(--border-light);
+  box-shadow: none;
+}
+
+.appeal-page .header-content {
+  align-items: center;
+}
+
+.appeal-page .site-logo {
+  display: none;
+}
+
+.appeal-page .subtitle,
+.appeal-page .detail-eyebrow,
+.appeal-page .detail-subtitle,
+.appeal-page .appeal-section-lead,
+.appeal-page .detail-status,
+.appeal-page .detail-table-subtext {
+  color: var(--text-secondary);
+}
+
+.appeal-page .glass,
+.appeal-page .detail-summary-card,
+.appeal-page .detail-card,
+.appeal-page .street-comparison-stat,
+.appeal-page .detail-table-wrap {
+  background: #ffffff;
+  border: 1px solid var(--border-light);
+  box-shadow: none;
+}
+
+.appeal-page .glass:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.appeal-page .detail-shell {
+  padding-top: 1.25rem;
+}
+
+.appeal-page .detail-hero,
+.appeal-page .detail-card,
+.appeal-page .detail-summary-card {
+  padding: 1rem;
+}
+
+.appeal-page .detail-hero h2,
+.appeal-page .site-header h1 {
+  font-style: normal;
+}
+
+.appeal-page .detail-hero h2 {
+  font-size: 2rem;
+}
+
+.appeal-page .detail-summary-grid {
+  gap: 0.75rem;
+}
+
+.appeal-page .detail-summary-label,
+.appeal-page .detail-field-label,
+.appeal-page .street-comparison-stat-label,
+.appeal-page .detail-table th,
+.appeal-page .detail-chip {
+  font-size: var(--text-sm);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.appeal-page .detail-chip {
+  border: none;
+  color: var(--text-muted);
+  padding: 0;
+}
+
+.appeal-page .detail-card-header {
+  align-items: baseline;
+}
+
+.appeal-page .detail-table th {
+  background: #f4f4f4;
+  font-weight: 600;
+}
+
+.appeal-page .detail-positive,
+.appeal-page .detail-negative {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.appeal-page .btn {
+  background: #ffffff;
+  color: var(--text-primary);
+}
+
+.appeal-page .btn:hover {
+  background: #f4f4f4;
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
 /* Override default for tables to avoid weird hover bouncing */
 .table-responsive.glass:hover, .modal.glass:hover {
   transform: none;
@@ -1617,6 +1736,77 @@ body.has-active-property #searchedPropertyDetails {
   #searchedPropertyDetails .print-tips {
     display: block !important;
     page-break-before: always;
+  }
+
+  .appeal-page .site-header,
+  .appeal-page footer,
+  .appeal-page .detail-hero-actions,
+  .appeal-page #appealBackLink,
+  .appeal-page .detail-status,
+  .appeal-page .detail-chip,
+  .appeal-page .nav-links {
+    display: none !important;
+  }
+
+  .appeal-page main,
+  .appeal-page .detail-shell {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .appeal-page .detail-hero,
+  .appeal-page .detail-card,
+  .appeal-page .detail-summary-card,
+  .appeal-page .street-comparison-stat,
+  .appeal-page .detail-table-wrap,
+  .appeal-page .glass {
+    border: none !important;
+    box-shadow: none !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  .appeal-page .detail-summary-grid,
+  .appeal-page .detail-grid-two,
+  .appeal-page .appeal-mini-grid,
+  .appeal-page .street-comparison-meta {
+    display: block !important;
+  }
+
+  .appeal-page .detail-card-header {
+    margin: 1rem 0 0.5rem 0 !important;
+    padding: 0 0 0.35rem 0 !important;
+    border-bottom: 1px solid #000 !important;
+  }
+
+  .appeal-page .detail-field-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.25rem 0.5rem !important;
+  }
+
+  .appeal-page .detail-table-wrap {
+    overflow: visible !important;
+  }
+
+  .appeal-page .detail-table {
+    font-size: 9.5pt !important;
+  }
+
+  .appeal-page .detail-table th,
+  .appeal-page .detail-table td {
+    padding: 0.15in 0.08in !important;
+    border: 1px solid #bdbdbd !important;
+    color: #000 !important;
+    background: #fff !important;
+  }
+
+  .appeal-page .detail-card,
+  .appeal-page .detail-table-wrap,
+  .appeal-page .street-comparison-stat,
+  .appeal-page .detail-summary-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }
 

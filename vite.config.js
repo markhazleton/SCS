@@ -53,6 +53,7 @@ export default defineConfig({
         adminIndex: resolve(__dirname, 'dashboard/admin/index.html'),
         adminProperties: resolve(__dirname, 'dashboard/admin/properties.html'),
         adminPropertyDetails: resolve(__dirname, 'dashboard/admin/property-details.html'),
+        adminPropertyDetailsAppeal: resolve(__dirname, 'dashboard/admin/property-details-appeal.html'),
         adminLogs: resolve(__dirname, 'dashboard/admin/logs.html'),
         adminDatabase: resolve(__dirname, 'dashboard/admin/database.html'),
       }

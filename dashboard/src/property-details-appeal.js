@@ -27,6 +27,50 @@ function formatNumber(value, options = {}) {
   return new Intl.NumberFormat('en-US', options).format(numeric);
 }
 
+function toFiniteNumber(value) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
+function extractPropertyFacts(source) {
+  const parcel = source?.enrichment?.parcel || source?.parcel || {};
+  const totalSquareFeet = toFiniteNumber(parcel.totalSquareFeet ?? source?.totalSquareFeet);
+  const bedrooms = toFiniteNumber(parcel.bedrooms ?? source?.bedrooms);
+  const fullBaths = toFiniteNumber(parcel.fullBaths ?? source?.fullBaths);
+  const halfBaths = toFiniteNumber(parcel.halfBaths ?? source?.halfBaths);
+  const bathrooms = fullBaths === null && halfBaths === null
+    ? null
+    : (fullBaths ?? 0) + ((halfBaths ?? 0) * 0.5);
+
+  return {
+    totalSquareFeet,
+    bedrooms,
+    fullBaths,
+    halfBaths,
+    bathrooms,
+  };
+}
+
+function formatBathroomCount(fullBaths, halfBaths) {
+  const bathroomCount = extractPropertyFacts({ fullBaths, halfBaths }).bathrooms;
+  if (bathroomCount === null) return '—';
+  return formatNumber(bathroomCount, {
+    minimumFractionDigits: Number.isInteger(bathroomCount) ? 0 : 1,
+    maximumFractionDigits: 1,
+  });
+}
+
+function formatPropertyFacts(source) {
+  const facts = extractPropertyFacts(source);
+  const parts = [];
+
+  if (facts.totalSquareFeet !== null) parts.push(`${formatNumber(facts.totalSquareFeet)} sq ft`);
+  if (facts.bedrooms !== null) parts.push(`${formatNumber(facts.bedrooms)} bd`);
+  if (facts.bathrooms !== null) parts.push(`${formatBathroomCount(facts.fullBaths, facts.halfBaths)} ba`);
+
+  return parts.length ? parts.join(' • ') : '—';
+}
+
 function formatSignedPercent(value) {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return '—';
@@ -271,6 +315,11 @@ function buildDatasetFromResolutionResults(results, period) {
       return {
         pin: null,
         address: result.address || null,
+        totalSquareFeet: null,
+        bedrooms: null,
+        fullBaths: null,
+        halfBaths: null,
+        bathrooms: null,
         latestPeriodLabel: null,
         latestValue: null,
         baselinePeriodLabel: null,
@@ -282,10 +331,16 @@ function buildDatasetFromResolutionResults(results, period) {
     const appreciation = period === 'all'
       ? getAllAvailableAppreciation(result.property)
       : getPeriodAppreciation(result.property, 5);
+    const facts = extractPropertyFacts(result.property);
 
     return {
       pin: result.property.pin || null,
       address: result.property.address || result.address || null,
+      totalSquareFeet: facts.totalSquareFeet,
+      bedrooms: facts.bedrooms,
+      fullBaths: facts.fullBaths,
+      halfBaths: facts.halfBaths,
+      bathrooms: facts.bathrooms,
       latestPeriodLabel: appreciation?.latestPeriodLabel ?? null,
       latestValue: appreciation?.latestValue ?? null,
       baselinePeriodLabel: appreciation?.baselinePeriodLabel ?? null,
@@ -434,6 +489,7 @@ function renderComparisonSection(elementId, titleLead, dataset) {
           <tr>
             <th>Address</th>
             <th>PIN</th>
+            <th>Property Facts</th>
             <th>${escapeHTML(dataset.latestColumnLabel)}</th>
             <th>${escapeHTML(dataset.baselineColumnLabel)}</th>
             <th>${escapeHTML(dataset.periodLabel)} Change</th>
@@ -444,6 +500,7 @@ function renderComparisonSection(elementId, titleLead, dataset) {
             <tr>
               <td>${escapeHTML(cleanAddress(home.address) || '—')}</td>
               <td>${escapeHTML(home.pin || '—')}</td>
+              <td>${escapeHTML(formatPropertyFacts(home))}</td>
               <td>
                 ${escapeHTML(formatCurrency(home.latestValue))}
                 <div class="detail-table-subtext">${escapeHTML(home.latestPeriodLabel || '—')}</div>
@@ -478,6 +535,7 @@ function renderComparableResolution(results) {
             <th>Quick Ref</th>
             <th>County Comparable Address</th>
             <th>Resolved Property</th>
+            <th>Property Facts</th>
             <th>Match Score</th>
             <th>Status</th>
           </tr>
@@ -488,6 +546,7 @@ function renderComparableResolution(results) {
               <td>${escapeHTML(result.quickRef || '—')}</td>
               <td>${escapeHTML(cleanAddress(result.address) || '—')}</td>
               <td>${escapeHTML(cleanAddress(result.resolvedAddress) || 'Not resolved')}</td>
+              <td>${escapeHTML(result.property ? formatPropertyFacts(result.property) : '—')}</td>
               <td>${escapeHTML(result.matchScore === null ? '—' : String(result.matchScore))}</td>
               <td>${escapeHTML(result.status)}</td>
             </tr>
@@ -496,6 +555,142 @@ function renderComparableResolution(results) {
       </table>
     </div>
   `;
+}
+
+function makeSheetFromRows(XLSX, rows) {
+  if (rows.length === 0) {
+    return XLSX.utils.aoa_to_sheet([['No data available']]);
+  }
+  return XLSX.utils.json_to_sheet(rows);
+}
+
+function appendSheet(XLSX, workbook, name, rows) {
+  const sanitizedName = String(name || 'Sheet')
+    .replace(/[\\/*?:\[\]]/g, ' ')
+    .slice(0, 31);
+  XLSX.utils.book_append_sheet(workbook, makeSheetFromRows(XLSX, rows), sanitizedName || 'Sheet');
+}
+
+function buildOverviewRows(property, comparableSales, resolutionResults, streetFiveYearDataset, streetAllDataset, comparableFiveYearDataset, comparableAllDataset) {
+  const facts = extractPropertyFacts(property);
+  const latestAppraisal = getSortedAppraisals(property)[0];
+
+  return [{
+    pin: property.pin || '',
+    address: cleanAddress(property.address) || '',
+    owner: property.owner || '',
+    yearBuilt: toFiniteNumber(property.enrichment?.parcel?.yearBuilt),
+    totalSquareFeet: facts.totalSquareFeet,
+    bedrooms: facts.bedrooms,
+    bathrooms: facts.bathrooms,
+    fullBaths: facts.fullBaths,
+    halfBaths: facts.halfBaths,
+    latestAppraisal: latestAppraisal?.total ?? null,
+    lastEnrichedAt: property.enrichment?.status?.lastEnrichedAt || '',
+    countyComparableCount: comparableSales.length,
+    resolvedCountyComparableCount: resolutionResults.filter((result) => result.status === 'Resolved').length,
+    streetFiveYearHomes: streetFiveYearDataset?.propertyCount ?? 0,
+    streetFiveYearMeanChange: streetFiveYearDataset?.mean ?? null,
+    streetAllHomes: streetAllDataset?.propertyCount ?? 0,
+    streetAllMeanChange: streetAllDataset?.mean ?? null,
+    countyFiveYearHomes: comparableFiveYearDataset?.propertyCount ?? 0,
+    countyFiveYearMeanChange: comparableFiveYearDataset?.mean ?? null,
+    countyAllHomes: comparableAllDataset?.propertyCount ?? 0,
+    countyAllMeanChange: comparableAllDataset?.mean ?? null,
+  }];
+}
+
+function buildSubjectAppraisalRows(property) {
+  return getSortedAppraisals(property).map((row) => ({
+    year: row.year,
+    land: toFiniteNumber(row.land),
+    improvements: toFiniteNumber(row.improvements),
+    total: toFiniteNumber(row.total),
+  }));
+}
+
+function buildCountyComparableRows(comparableSales) {
+  return comparableSales.map((comp) => ({
+    quickRef: comp.quickRef || '',
+    address: cleanAddress(comp.address) || '',
+    yearBuilt: toFiniteNumber(comp.yearBuilt),
+    marketAdjustedSalePrice: toFiniteNumber(comp.mktAdjSalePrice),
+  }));
+}
+
+function buildResolutionRows(results) {
+  return results.map((result) => {
+    const facts = extractPropertyFacts(result.property);
+
+    return {
+      quickRef: result.quickRef || '',
+      countyComparableAddress: cleanAddress(result.address) || '',
+      resolvedPin: result.property?.pin || '',
+      resolvedAddress: cleanAddress(result.resolvedAddress) || '',
+      totalSquareFeet: facts.totalSquareFeet,
+      bedrooms: facts.bedrooms,
+      bathrooms: facts.bathrooms,
+      fullBaths: facts.fullBaths,
+      halfBaths: facts.halfBaths,
+      matchScore: result.matchScore,
+      status: result.status || '',
+    };
+  });
+}
+
+function buildDatasetRows(dataset) {
+  return (dataset?.homes || []).map((home) => {
+    const facts = extractPropertyFacts(home);
+    return {
+      address: cleanAddress(home.address) || '',
+      pin: home.pin || '',
+      totalSquareFeet: facts.totalSquareFeet,
+      bedrooms: facts.bedrooms,
+      bathrooms: facts.bathrooms,
+      fullBaths: facts.fullBaths,
+      halfBaths: facts.halfBaths,
+      latestPeriod: home.latestPeriodLabel || '',
+      latestValue: toFiniteNumber(home.latestValue),
+      baselinePeriod: home.baselinePeriodLabel || '',
+      baselineValue: toFiniteNumber(home.baselineValue),
+      percentIncrease: toFiniteNumber(home.percentIncrease),
+    };
+  });
+}
+
+function buildWorkbookFileName(property) {
+  const label = cleanAddress(property.address) || property.pin || 'appeal-packet';
+  const slug = label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+
+  return `${slug || 'appeal-packet'}-${property.pin || 'property'}.xlsx`;
+}
+
+async function downloadAppealWorkbook(property, comparableSales, resolutionResults, streetFiveYearDataset, streetAllDataset, comparableFiveYearDataset, comparableAllDataset) {
+  const XLSX = await import('xlsx');
+  const workbook = XLSX.utils.book_new();
+
+  appendSheet(XLSX, workbook, 'Overview', buildOverviewRows(
+    property,
+    comparableSales,
+    resolutionResults,
+    streetFiveYearDataset,
+    streetAllDataset,
+    comparableFiveYearDataset,
+    comparableAllDataset,
+  ));
+  appendSheet(XLSX, workbook, 'Subject Appraisals', buildSubjectAppraisalRows(property));
+  appendSheet(XLSX, workbook, 'County Report Comps', buildCountyComparableRows(comparableSales));
+  appendSheet(XLSX, workbook, 'Comparable Matches', buildResolutionRows(resolutionResults));
+  appendSheet(XLSX, workbook, 'Street 5Y', buildDatasetRows(streetFiveYearDataset));
+  appendSheet(XLSX, workbook, 'Street All', buildDatasetRows(streetAllDataset));
+  appendSheet(XLSX, workbook, 'County 5Y', buildDatasetRows(comparableFiveYearDataset));
+  appendSheet(XLSX, workbook, 'County All', buildDatasetRows(comparableAllDataset));
+
+  XLSX.writeFile(workbook, buildWorkbookFileName(property));
 }
 
 async function resolveComparableProperty(comp) {
@@ -569,6 +764,12 @@ async function loadAppealPage() {
   const params = new URLSearchParams(window.location.search);
   const pin = params.get('pin');
   const statusEl = document.getElementById('appealStatus');
+  const exportButton = document.getElementById('appealExportWorkbookButton');
+
+  if (exportButton) {
+    exportButton.disabled = true;
+    exportButton.textContent = 'Preparing Excel...';
+  }
 
   if (!pin) {
     if (statusEl) statusEl.textContent = 'Missing PIN.';
@@ -594,14 +795,18 @@ async function loadAppealPage() {
     document.getElementById('appealDetailLink').href = `/admin/property-details.html?pin=${encodeURIComponent(property.pin)}`;
     document.getElementById('appealBackLink').href = `/admin/property-details.html?pin=${encodeURIComponent(property.pin)}`;
 
+    const subjectFacts = extractPropertyFacts(property);
+
     renderFieldList('appealSubjectFields', [
       { label: 'PIN', value: property.pin || '—' },
       { label: 'Address', value: cleanAddress(property.address) || '—' },
       { label: 'Owner', value: property.owner || '—' },
       { label: 'Year Built', value: formatNumber(property.enrichment?.parcel?.yearBuilt) },
-      { label: 'Total Square Feet', value: formatNumber(property.enrichment?.parcel?.totalSquareFeet) },
-      { label: 'Bedrooms', value: formatNumber(property.enrichment?.parcel?.bedrooms) },
-      { label: 'Full Baths', value: formatNumber(property.enrichment?.parcel?.fullBaths) },
+      { label: 'Total Square Feet', value: formatNumber(subjectFacts.totalSquareFeet) },
+      { label: 'Bedrooms', value: formatNumber(subjectFacts.bedrooms) },
+      { label: 'Bathrooms', value: formatBathroomCount(subjectFacts.fullBaths, subjectFacts.halfBaths) },
+      { label: 'Full Baths', value: formatNumber(subjectFacts.fullBaths) },
+      { label: 'Half Baths', value: formatNumber(subjectFacts.halfBaths) },
       { label: 'Latest Appraisal', value: formatCurrency(getSortedAppraisals(property)[0]?.total) },
       { label: 'Last Enriched', value: formatDate(property.enrichment?.status?.lastEnrichedAt) },
     ]);
@@ -667,6 +872,33 @@ async function loadAppealPage() {
     renderComparisonSection('appealComparableAll', 'This shows the full available appraisal trend for the same county-selected comparable homes.', comparableAllDataset);
     renderComparableResolution(resolutionResults);
 
+    if (exportButton) {
+      exportButton.disabled = false;
+      exportButton.textContent = 'Download Excel';
+      exportButton.onclick = async () => {
+        const readyStatus = `Appeal packet ready for ${property.pin}`;
+        try {
+          if (statusEl) statusEl.textContent = `Building workbook for ${property.pin}...`;
+          await downloadAppealWorkbook(
+            property,
+            comps,
+            resolutionResults,
+            streetFiveYearDataset,
+            streetAllDataset,
+            comparableFiveYearDataset,
+            comparableAllDataset,
+          );
+          if (statusEl) statusEl.textContent = `Workbook downloaded for ${property.pin}`;
+          window.setTimeout(() => {
+            if (statusEl) statusEl.textContent = readyStatus;
+          }, 1800);
+        } catch (error) {
+          if (statusEl) statusEl.textContent = `Excel export failed for ${property.pin}`;
+          console.error(error);
+        }
+      };
+    }
+
     renderChecklist('appealChecklist', [
       '<strong>1. Check for Data Errors:</strong> Ensure the county has the correct square footage, bedroom/bathroom counts, and basement finish percentage. If the county data is wrong, bring floor plans or measurements.',
       '<strong>2. Analyze Comparable Sales:</strong> Compare the county comps in this packet against your own street. If the county comps appreciated more or are materially nicer, older, newer, or better located, say so plainly.',
@@ -678,6 +910,10 @@ async function loadAppealPage() {
 
     if (statusEl) statusEl.textContent = `Appeal packet ready for ${property.pin}`;
   } catch (error) {
+    if (exportButton) {
+      exportButton.disabled = true;
+      exportButton.textContent = 'Download Excel';
+    }
     if (statusEl) statusEl.textContent = 'Load failed';
     document.getElementById('appealTitle').textContent = 'Appeal packet unavailable';
     document.getElementById('appealSubtitle').textContent = error.message || 'Failed to build the appeal page.';

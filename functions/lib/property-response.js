@@ -159,6 +159,21 @@ function summarizeStreetSource(key, label, latestColumnLabel, baselineColumnLabe
   };
 }
 
+function getParcelFacts(candidate) {
+  const parcel = candidate?.enrichment?.parcel || {};
+  const totalSquareFeet = Number(parcel.totalSquareFeet);
+  const bedrooms = Number(parcel.bedrooms);
+  const fullBaths = Number(parcel.fullBaths);
+  const halfBaths = Number(parcel.halfBaths);
+
+  return {
+    totalSquareFeet: Number.isFinite(totalSquareFeet) ? totalSquareFeet : null,
+    bedrooms: Number.isFinite(bedrooms) ? bedrooms : null,
+    fullBaths: Number.isFinite(fullBaths) ? fullBaths : null,
+    halfBaths: Number.isFinite(halfBaths) ? halfBaths : null,
+  };
+}
+
 function buildStreetAppraisalSource(property, rows, streetKey, periodYears = 5) {
   const homes = rows
     .map((row) => {
@@ -178,6 +193,7 @@ function buildStreetAppraisalSource(property, rows, streetKey, periodYears = 5) 
         addressKey: getAddressKey(candidate.address),
         houseNumber: getHouseNumber(candidate.address),
         isSubject: candidate.pin === property.pin,
+        ...getParcelFacts(candidate),
         latestPeriodLabel: appreciation?.latestYear ? String(appreciation.latestYear) : null,
         latestValue: appreciation?.latestAppraisalTotal ?? null,
         baselinePeriodLabel: appreciation?.baselineYear ? String(appreciation.baselineYear) : null,
@@ -216,6 +232,7 @@ function buildStreetAllAvailableAppraisalSource(property, rows, streetKey) {
         addressKey: getAddressKey(candidate.address),
         houseNumber: getHouseNumber(candidate.address),
         isSubject: candidate.pin === property.pin,
+        ...getParcelFacts(candidate),
         latestPeriodLabel: appreciation?.latestYear ? String(appreciation.latestYear) : null,
         latestValue: appreciation?.latestAppraisalTotal ?? null,
         baselinePeriodLabel: appreciation?.baselineYear ? String(appreciation.baselineYear) : null,
